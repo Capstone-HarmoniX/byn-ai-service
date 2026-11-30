@@ -42,7 +42,15 @@ class ChatContractTests(unittest.TestCase):
         self.enterContext(
             patch.dict(
                 os.environ,
-                {"AI_SERVICE_API_KEY": "test-service-key", "GEMINI_API_KEY": ""},
+                {
+                    "AI_SERVICE_API_KEY": "test-service-key",
+                    "LLM_PROVIDER": "",
+                    "LLM_API_KEY": "",
+                    "LLM_MODEL": "",
+                    "LLM_BASE_URL": "",
+                    "GEMINI_API_KEY": "",
+                    "GEMINI_MODEL": "",
+                },
             )
         )
         self.client = self.enterContext(TestClient(app))
@@ -164,6 +172,55 @@ class ChatContractTests(unittest.TestCase):
             lambda _request: gemini_result("invalid", "data", "Bad intent")
         )
         self.assert_api_error(invalid, 503, "14")
+
+    def test_chat_uses_configured_openai_compatible_provider(self):
+        def respond(request):
+            self.assertEqual(str(request.url), "https://llm.test/v1/chat/completions")
+            self.assertEqual(request.headers["Authorization"], "Bearer test-other-key")
+            body = json.loads(request.content)
+            self.assertEqual(body["model"], "test-other-model")
+            self.assertEqual(body["response_format"]["type"], "json_schema")
+            assert "sessionId" not in json.loads(body["messages"][1]["content"])
+            reply = json.dumps(
+                {
+                    "intent": "pembayaran",
+                    "answerType": "data",
+                    "answer": "TOKO-001 masih bon.",
+                }
+            )
+            return httpx2.Response(
+                200, json={"choices": [{"message": {"content": reply}}]}
+            )
+
+        env = {
+            "LLM_PROVIDER": "openai-compatible",
+            "LLM_API_KEY": "test-other-key",
+            "LLM_MODEL": "test-other-model",
+            "LLM_BASE_URL": "https://llm.test/v1/",
+        }
+        with (
+            patch.dict(os.environ, env),
+            httpx2.Client(transport=httpx2.MockTransport(respond)) as upstream,
+            patch("app.llm.httpx2.post", side_effect=upstream.post),
+        ):
+            self.assertTrue(self.client.get(HEALTH).json()["data"]["llmConfigured"])
+            response = self.client.post(CHAT, json=PAYLOAD, headers=HEADERS)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"]["answer"], "TOKO-001 masih bon.")
+
+    def test_selected_provider_does_not_reuse_legacy_gemini_key(self):
+        env = {
+            "LLM_PROVIDER": "openai-compatible",
+            "LLM_MODEL": "test-other-model",
+            "LLM_BASE_URL": "https://llm.test/v1",
+            "GEMINI_API_KEY": "legacy-test-key",
+        }
+        with patch.dict(os.environ, env), patch("app.llm.httpx2.post") as post:
+            self.assertFalse(self.client.get(HEALTH).json()["data"]["llmConfigured"])
+            self.assert_api_error(
+                self.client.post(CHAT, json=PAYLOAD, headers=HEADERS), 503, "14"
+            )
+            post.assert_not_called()
 
     def call_with_mock_gemini(self, respond):
         with httpx2.Client(transport=httpx2.MockTransport(respond)) as transport_client:
