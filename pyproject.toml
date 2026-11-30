@@ -1,0 +1,14 @@
+[project]
+name = "byn-ai-service"
+version = "0.1.0"
+description = "AI service for BYN Jaya Perkasa Grosir"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.165.0",
+    "uvicorn>=0.55.0",
+]
+
+[[tool.uv.index]]
+url = "https://pypi.org/simple"
+default = true
