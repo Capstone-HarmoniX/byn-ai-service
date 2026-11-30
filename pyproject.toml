@@ -6,9 +6,17 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.165.0",
+    "google-genai>=3.6.1",
+    "httpx2>=2.16.2",
+    "pydantic>=2.14.4",
     "uvicorn>=0.55.0",
 ]
 
 [[tool.uv.index]]
 url = "https://pypi.org/simple"
 default = true
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+]
