@@ -90,7 +90,7 @@ class ChatRequest(ChatInput):
     context: ChatContext
 
 
-class GeminiReply(ChatInput):
+class ChatReply(ChatInput):
     intent: Intent
     answerType: AnswerType
     answer: Annotated[
@@ -98,6 +98,6 @@ class GeminiReply(ChatInput):
     ]
 
 
-class ChatResponse(GeminiReply):
+class ChatResponse(ChatReply):
     sessionId: UUID
     generatedAt: datetime

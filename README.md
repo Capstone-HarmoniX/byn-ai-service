@@ -17,7 +17,7 @@ Jika uv dipasang sebagai paket Python, gunakan `python -m uv` sebagai pengganti 
 
 | URL lokal | Fungsi |
 | --- | --- |
-| `http://127.0.0.1:8000/api/v1/health` | Status layanan serta kesiapan model prediksi dan konfigurasi Gemini. |
+| `http://127.0.0.1:8000/api/v1/health` | Status layanan, kesiapan model prediksi, dan konfigurasi LLM. |
 | `http://127.0.0.1:8000/docs` | Membuka Swagger UI untuk mencoba API. |
 | `http://127.0.0.1:8000/openapi.json` | Membaca skema OpenAPI. |
 
@@ -39,13 +39,20 @@ Endpoint `POST /api/v1/chat` menerima `sessionId`, `question`, dan konteks stok,
 
 Respons memiliki `responseMessage`, `responseCode`, dan `data`. Pada HTTP 200, `data` berisi `sessionId`, `answer`, `intent`, `answerType`, dan `generatedAt` dalam ISO 8601. Jawaban `no_data` dan `out_of_scope` juga memakai kode `00`. Backend menangani penyimpanan sesi serta penggantian `customerRef` menjadi nama toko. Gunakan referensi toko pada konteks dan pertanyaan sebelum dikirim ke layanan AI.
 
-Untuk mengaktifkan fitur, salin `.env.example` ke `.env`, isi `GEMINI_API_KEY` dan `AI_SERVICE_API_KEY`, lalu jalankan:
+Salin `.env.example` ke `.env`, lalu isi `AI_SERVICE_API_KEY` dan `LLM_API_KEY`. Pilih provider dan model di konfigurasi layanan.
+
+| `LLM_PROVIDER` | Konfigurasi |
+| --- | --- |
+| `gemini` (default) | `LLM_MODEL` opsional. Instalasi lama dapat tetap memakai `GEMINI_API_KEY` dan `GEMINI_MODEL`. [Google AI Studio](https://ai.google.dev/gemini-api/docs/generate-content/text-generation) |
+| `openai-compatible` | Isi `LLM_MODEL` dan `LLM_BASE_URL`, misalnya `https://api.openai.com/v1`. Provider dan model harus mendukung Chat Completions dengan respons JSON Schema. [Spesifikasi Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) |
+
+Jalankan layanan dengan konfigurasi tersebut.
 
 ```powershell
 uv run --locked --env-file .env uvicorn app.main:app --reload
 ```
 
-Backend mengirim `Content-Type: application/json` dan `X-API-Key` dengan nilai `AI_SERVICE_API_KEY`. Di Swagger, masukkan key lewat **Authorize**. `GEMINI_MODEL` dapat diganti sesuai model yang tersedia di akun tim. Konfigurasi Gemini tersedia di [panduan Google AI Studio](https://ai.google.dev/gemini-api/docs/generate-content/text-generation).
+Backend mengirim `Content-Type: application/json` dan `X-API-Key` dengan nilai `AI_SERVICE_API_KEY`. Di Swagger, masukkan key lewat **Authorize**. Provider dipilih di konfigurasi FastAPI, sehingga Full-Stack memakai endpoint dan format request yang sama.
 
 | HTTP | `responseCode` | Kondisi |
 | --- | --- | --- |
@@ -79,7 +86,7 @@ uv run --locked ruff format --check app tests
 uv run --locked python -m unittest discover -s tests -v
 ```
 
-GitHub Actions menjalankan tiga pemeriksaan tersebut pada push dan pull request. Pengujian memakai transport Gemini simulasi. Panggilan langsung memerlukan API key tim.
+GitHub Actions menjalankan tiga pemeriksaan tersebut pada push dan pull request. Pengujian memakai transport LLM simulasi. Panggilan langsung memerlukan API key provider.
 
 ## Integrasi prediksi
 

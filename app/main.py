@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from .chat import router as chat_router
 from .contracts import ApiResponse, ContractError
-from .gemini import gemini_api_key
+from .llm import read_llm_config
 
 app = FastAPI(title="BYN AI Service")
 app.include_router(chat_router)
@@ -62,5 +62,7 @@ async def service_health() -> ApiResponse[HealthStatus]:
     return ApiResponse(
         responseMessage="Layanan aktif.",
         responseCode="00",
-        data=HealthStatus(modelLoaded=False, llmConfigured=bool(gemini_api_key())),
+        data=HealthStatus(
+            modelLoaded=False, llmConfigured=read_llm_config() is not None
+        ),
     )

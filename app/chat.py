@@ -8,9 +8,11 @@ from fastapi.security import APIKeyHeader
 
 from .chat_models import ChatRequest, ChatResponse
 from .contracts import ApiResponse, ContractError, JsonRoute
-from .gemini import ask_gemini
+from .llm import ask_llm
 
-router = APIRouter(prefix="/api/v1", tags=["Gen AI"], route_class=JsonRoute)
+router = APIRouter(
+    prefix="/api/v1", tags=["AI Business Assistant"], route_class=JsonRoute
+)
 service_key = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
@@ -48,7 +50,7 @@ def check_service_key(token: Annotated[str | None, Depends(service_key)]) -> Non
     },
 )
 def chat(payload: ChatRequest) -> ApiResponse[ChatResponse]:
-    reply = ask_gemini(payload)
+    reply = ask_llm(payload)
     relevant_context = {
         "stok": payload.context.stock,
         "penjualan": payload.context.salesSummary,
