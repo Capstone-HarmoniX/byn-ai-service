@@ -3,6 +3,7 @@ from contextlib import closing
 from pathlib import Path
 
 import chromadb
+import httpx
 import httpx2
 from chromadb.errors import ChromaError
 from google.genai import errors
@@ -65,15 +66,20 @@ def main() -> None:
         parser.exit(1, "Isi RAG_EMBEDDING_API_KEY untuk membuat indeks.\n")
     try:
         count = build_index(args.source, args.index, embedder)
+    except (
+        errors.APIError,
+        httpx.RequestError,
+        httpx2.RequestError,
+        TimeoutError,
+    ) as error:
+        parser.exit(
+            1,
+            f"Permintaan embedding gagal ({type(error).__name__}). Periksa konfigurasi provider.\n",
+        )
     except (ChromaError, OSError, RuntimeError, ValueError) as error:
         parser.exit(
             1,
             f"Indeks gagal dibuat ({type(error).__name__}). Periksa folder sumber dan output.\n",
-        )
-    except (errors.APIError, httpx2.RequestError) as error:
-        parser.exit(
-            1,
-            f"Permintaan embedding gagal ({type(error).__name__}). Periksa konfigurasi provider.\n",
         )
     print(f"Indeks selesai. {count} potongan dokumen ditulis ke {args.index}.")
 

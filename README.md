@@ -65,7 +65,7 @@ Backend mengirim `Content-Type: application/json` dan `X-API-Key` dengan nilai `
 
 ## RAG untuk dokumen panduan
 
-RAG menambahkan referensi dokumen untuk pertanyaan prosedural, misalnya arti stok minimum. FastAPI memecah dokumen Markdown atau TXT, menyimpan embedding di ChromaDB lokal, lalu mencari hingga 10 kandidat saat chat dipanggil. Reranker menggabungkan skor cosine dengan kecocokan istilah penting untuk memilih hingga tiga potongan. Sumber ditulis di akhir `data.answer` saat jawaban memakai dokumen. Angka stok, penjualan, dan bon tetap berasal dari `context` yang dikirim Next.js.
+RAG menambahkan referensi dokumen untuk pertanyaan prosedural yang dikenali, misalnya `Apa arti stok minimum?` atau `Bagaimana cara memeriksa bon?`. FastAPI memecah dokumen Markdown atau TXT, menyimpan embedding di ChromaDB lokal, lalu mencari hingga 10 kandidat. Reranker menggabungkan skor cosine dengan kecocokan istilah penting untuk memilih hingga tiga potongan. Sumber ditulis di akhir `data.answer` saat jawaban memakai dokumen. Pertanyaan tentang data aktual, misalnya `Berapa stok minimum produk ini?`, memakai `context` dari Next.js.
 
 Kode ada di `app/rag/`.
 

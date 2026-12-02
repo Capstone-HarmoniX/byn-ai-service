@@ -8,11 +8,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 import chromadb
+import httpx
 import httpx2
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.rag.chunking import split_document
+from app.rag.chunking import RagDocument, split_document
 from app.rag.embeddings import DIMENSIONS, Embedder
 from app.rag.ingest import build_index
 from app.rag.vectorstore import COLLECTION, INDEX_READY_MARKER, RagIndex, open_rag_index
@@ -41,6 +42,17 @@ def example_vectors(texts, _task):
 
 
 class RagPipelineTests(unittest.TestCase):
+    def test_inaccessible_index_does_not_block_service_startup(self):
+        with (
+            patch.dict(
+                os.environ,
+                {"RAG_INDEX_PATH": "unreadable", "RAG_EMBEDDING_API_KEY": "test-key"},
+            ),
+            patch.object(Path, "is_file", side_effect=PermissionError),
+            TestClient(app),
+        ):
+            self.assertIsNone(app.state.rag)
+
     def test_failed_build_is_not_opened_as_a_ready_index(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         index = root / "partial"
@@ -127,9 +139,11 @@ class RagChatTests(unittest.TestCase):
         )
         self.client = self.enterContext(TestClient(app))
 
-    def post_chat(self):
+    def post_chat(self, question=PAYLOAD["question"]):
         return self.client.post(
-            "/api/v1/chat", json=PAYLOAD, headers={"X-API-Key": "chat-test-key"}
+            "/api/v1/chat",
+            json={**PAYLOAD, "question": question},
+            headers={"X-API-Key": "chat-test-key"},
         )
 
     def test_reopens_index_and_cites_only_a_retrieved_source(self):
@@ -155,28 +169,73 @@ class RagChatTests(unittest.TestCase):
         self.assertEqual(self.embed.call_args.args[1], "RETRIEVAL_QUERY")
 
     def test_rejects_reference_outside_retrieved_documents(self):
+        for reference_id in (0, 99):
+            with self.subTest(reference_id=reference_id):
+                reply = {
+                    "intent": "stok",
+                    "answerType": "data",
+                    "answer": "Jawaban dengan referensi tidak valid.",
+                    "referenceId": reference_id,
+                }
+                with patch("app.gemini.generate_reply", return_value=json.dumps(reply)):
+                    response = self.post_chat()
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["data"]["answerType"], "no_data")
+                self.assertNotIn("Sumber:", response.json()["data"]["answer"])
+
+    def test_live_quantity_question_cannot_use_documents_as_data(self):
+        def generate(**kwargs):
+            reply = {"intent": "stok", "answerType": "data", "answer": "Stok 80 dus."}
+            if "documents" in json.loads(kwargs["prompt"]):
+                reply["referenceId"] = 1
+            return json.dumps(reply)
+
+        self.embed.reset_mock()
+        with patch("app.gemini.generate_reply", side_effect=generate):
+            for question in (
+                "Berapa stok minimum produk ini sekarang?",
+                "Apa arti stok minimum dan berapa stok sekarang?",
+            ):
+                with self.subTest(question=question):
+                    response = self.post_chat(question)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.json()["data"]["answerType"], "no_data")
+        self.embed.assert_not_called()
+
+    def test_long_source_preserves_answer_limit(self):
+        source = f"{'subfolder/' * 220}panduan.md"
         reply = {
             "intent": "stok",
             "answerType": "data",
-            "answer": "Jawaban dengan referensi tidak valid.",
-            "referenceId": 99,
+            "answer": "a" * 2000,
+            "referenceId": 1,
         }
-        with patch("app.gemini.generate_reply", return_value=json.dumps(reply)):
+        with (
+            patch.object(
+                RagIndex, "search", return_value=[RagDocument(source, "Stok")]
+            ),
+            patch("app.gemini.generate_reply", return_value=json.dumps(reply)),
+        ):
             response = self.post_chat()
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["data"]["answerType"], "no_data")
-        self.assertNotIn("Sumber:", response.json()["data"]["answer"])
+        answer = response.json()["data"]["answer"]
+        self.assertEqual(len(answer), 2000)
+        self.assertTrue(answer.endswith("/panduan.md"))
 
     def test_embedding_timeout_preserves_chat_fallback(self):
-        self.embed.side_effect = httpx2.ReadTimeout("embedding service unavailable")
         reply = {"intent": "stok", "answerType": "no_data", "answer": "Tidak tersedia."}
-        with patch(
-            "app.gemini.generate_reply", return_value=json.dumps(reply)
-        ) as generate:
-            response = self.post_chat()
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["data"]["answerType"], "no_data")
-        self.assertNotIn("documents", json.loads(generate.call_args.kwargs["prompt"]))
+        for timeout in (httpx.ReadTimeout, httpx2.ReadTimeout, TimeoutError):
+            with self.subTest(transport_error=timeout):
+                self.embed.side_effect = timeout("embedding service unavailable")
+                with patch(
+                    "app.gemini.generate_reply", return_value=json.dumps(reply)
+                ) as generate:
+                    response = self.post_chat()
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["data"]["answerType"], "no_data")
+                self.assertNotIn(
+                    "documents", json.loads(generate.call_args.kwargs["prompt"])
+                )
 
     def test_index_build_does_not_overwrite_existing_snapshot(self):
         with self.assertRaisesRegex(ValueError, "folder output indeks baru"):

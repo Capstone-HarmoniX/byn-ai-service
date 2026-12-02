@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 
 import chromadb
+import httpx
 import httpx2
 from chromadb.api import ClientAPI
 from chromadb.errors import ChromaError
@@ -40,6 +41,7 @@ class RagIndex:
         except (
             ChromaError,
             errors.APIError,
+            httpx.RequestError,
             httpx2.RequestError,
             OSError,
             RuntimeError,
@@ -75,15 +77,14 @@ def open_rag_index() -> RagIndex | None:
         return None
     path = Path(raw_path)
     embedder = read_embedder()
-    if (
-        not embedder
-        or not (path / INDEX_READY_MARKER).is_file()
-        or not (path / "chroma.sqlite3").is_file()
-    ):
-        logger.warning("RAG requires an embedding key and a built Chroma index")
-        return None
-
     try:
+        if (
+            not embedder
+            or not (path / INDEX_READY_MARKER).is_file()
+            or not (path / "chroma.sqlite3").is_file()
+        ):
+            logger.warning("RAG requires an embedding key and a built Chroma index")
+            return None
         threshold = float(os.getenv("RAG_SCORE_THRESHOLD") or DEFAULT_SCORE_THRESHOLD)
         if not 0 <= threshold <= 1:
             raise ValueError("RAG_SCORE_THRESHOLD must be between 0 and 1")
