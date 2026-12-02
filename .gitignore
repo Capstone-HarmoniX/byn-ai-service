@@ -1,5 +1,6 @@
 .venv/
 .ruff_cache/
+.rag/
 __pycache__/
 *.py[cod]
 .env

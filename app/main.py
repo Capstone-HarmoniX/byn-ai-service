@@ -1,4 +1,5 @@
 import logging
+from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, Request
@@ -9,10 +10,24 @@ from pydantic import BaseModel
 from .chat import router as chat_router
 from .contracts import ApiResponse, ContractError
 from .llm import read_llm_config
+from .rag.vectorstore import open_rag_index
 
-app = FastAPI(title="BYN AI Service")
-app.include_router(chat_router)
 logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(service: FastAPI):
+    index = open_rag_index()
+    service.state.rag = index
+    try:
+        yield
+    finally:
+        if index:
+            index.close()
+
+
+app = FastAPI(title="BYN AI Service", lifespan=lifespan)
+app.include_router(chat_router)
 
 
 class HealthStatus(BaseModel):

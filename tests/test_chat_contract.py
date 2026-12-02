@@ -50,6 +50,7 @@ class ChatContractTests(unittest.TestCase):
                     "LLM_BASE_URL": "",
                     "GEMINI_API_KEY": "",
                     "GEMINI_MODEL": "",
+                    "RAG_INDEX_PATH": "",
                 },
             )
         )

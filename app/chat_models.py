@@ -13,6 +13,7 @@ from pydantic import (
 
 Quantity = Annotated[int, Field(strict=True, ge=0)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+MAX_ANSWER_LENGTH = 2000
 Intent = Literal["stok", "penjualan", "pembayaran", "lainnya"]
 AnswerType = Literal["data", "no_data", "out_of_scope"]
 
@@ -94,10 +95,17 @@ class ChatReply(ChatInput):
     intent: Intent
     answerType: AnswerType
     answer: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=MAX_ANSWER_LENGTH
+        ),
     ]
 
 
 class ChatResponse(ChatReply):
     sessionId: UUID
     generatedAt: datetime
+
+
+class GroundedReply(ChatReply):
+    referenceId: Annotated[int, Field(strict=True)] | None

@@ -11,7 +11,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_MODEL = "gemini-4-hydrogen"
 
 
-def generate_reply(*, api_key: str, model: str, prompt: str, instruction: str) -> str:
+def generate_reply(
+    *, api_key: str, model: str, prompt: str, instruction: str, schema: type[ChatReply]
+) -> str:
     try:
         with genai.Client(
             api_key=api_key,
@@ -27,7 +29,7 @@ def generate_reply(*, api_key: str, model: str, prompt: str, instruction: str) -
                 config=types.GenerateContentConfig(
                     system_instruction=instruction,
                     response_mime_type="application/json",
-                    response_json_schema=ChatReply.model_json_schema(),
+                    response_json_schema=schema.model_json_schema(),
                 ),
             )
         return response.text or ""
