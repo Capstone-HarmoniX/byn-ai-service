@@ -101,3 +101,7 @@ class ChatReply(ChatInput):
 class ChatResponse(ChatReply):
     sessionId: UUID
     generatedAt: datetime
+
+
+class GroundedReply(ChatReply):
+    referenceId: Annotated[int, Field(strict=True, ge=1)] | None

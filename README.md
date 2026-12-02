@@ -63,6 +63,30 @@ Backend mengirim `Content-Type: application/json` dan `X-API-Key` dengan nilai `
 | 500 | `99` | Kesalahan internal layanan |
 | 503 | `14` | LLM tidak tersedia atau timeout |
 
+## RAG untuk dokumen panduan
+
+RAG menambahkan referensi dokumen untuk pertanyaan prosedural, misalnya arti stok minimum. FastAPI memecah dokumen Markdown atau TXT, menyimpan embedding di ChromaDB lokal, lalu mencari hingga 10 kandidat saat chat dipanggil. Reranker menggabungkan skor cosine dengan kecocokan istilah penting untuk memilih hingga tiga potongan. Sumber ditulis di akhir `data.answer` saat jawaban memakai dokumen. Angka stok, penjualan, dan bon tetap berasal dari `context` yang dikirim Next.js.
+
+Kode ada di `app/rag/`.
+
+- [Ingestion](app/rag/ingest.py) membaca dokumen dan membangun indeks.
+- [Chunking](app/rag/chunking.py) memakai batas bagian Markdown, maksimum 1.200 karakter per potongan, dan overlap hingga 150 karakter.
+- [Embedding](app/rag/embeddings.py) membuat vektor untuk dokumen dan pertanyaan.
+- [Vector store](app/rag/vectorstore.py) mencari kandidat lewat cosine similarity di ChromaDB.
+- [Reranker](app/rag/reranker.py) mengurutkan ulang kandidat secara lokal dengan skor kemiripan dan kecocokan kata.
+
+1. Selesaikan konfigurasi LLM di atas. Isi `RAG_EMBEDDING_API_KEY` di `.env` dengan key Gemini untuk embedding. Jika key ini kosong, layanan memakai `GEMINI_API_KEY`, atau `LLM_API_KEY` saat provider generasinya Gemini.
+2. Buat indeks dari [dokumen simulasi](knowledge/demo/panduan-simulasi.md) dengan perintah berikut. Dokumen ini hanya contoh. Untuk BYN, gunakan folder dokumen yang sudah disetujui dan pisahkan dari data transaksi atau kredensial.
+
+```powershell
+uv run --locked --env-file .env python -m app.rag.ingest --source knowledge/demo --index .rag/chroma-demo
+```
+
+3. Setel `RAG_INDEX_PATH=.rag/chroma-demo` di `.env`, lalu jalankan kembali FastAPI. Simpan folder indeks di volume persisten jika menjalankan FastAPI di host yang menghapus file saat restart. Untuk memperbarui dokumen, mencoba ulang build yang gagal, atau mengganti indeks Qdrant dari percobaan sebelumnya, buat indeks Chroma di folder baru. FastAPI hanya membuka indeks yang ditandai selesai oleh perintah ingestion.
+4. Coba `POST /api/v1/chat` dengan pertanyaan `Apa arti stok minimum?`, `sessionId` UUID, dan `"context": {"stock": []}`. Jawaban dari dokumen demo seharusnya mencantumkan `Sumber: panduan-simulasi.md`.
+
+Kosongkan `RAG_INDEX_PATH` untuk menjalankan chat tanpa RAG. Jika embedding gagal atau hasil pencarian kurang relevan, chat kembali memakai konteks dari Next.js. `RAG_SCORE_THRESHOLD` mengatur ambang cosine similarity dari 0 sampai 1 dengan nilai awal 0,70. Uji ambang itu pada pertanyaan dan dokumen tim sebelum demo. Teks yang diindeks dan pertanyaan pencarian dikirim ke provider embedding. [Gemini Embedding](https://ai.google.dev/gemini-api/docs/embeddings) · [ChromaDB](https://docs.trychroma.com/reference/python/client)
+
 ## Data, preprocessing, dan evaluasi model
 
 Data penjualan BYN belum tersedia untuk pelatihan. Notebook tim memakai [CSV FMCG 2022–2024](https://github.com/Abhinav-sai-k/FMCG-Daily-Sales-Data/blob/main/FMCG_2022_2024.csv), lalu membentuk simulasi sesuai konteks wawancara. Preprocessing mencakup konversi tanggal, membuang nilai negatif, memilih kategori minuman, menyaring kondisi promo dan stok kosong, serta mengagregasi permintaan per SKU per minggu. Fitur pelatihan mencakup kalender, lag, dan rata-rata empat minggu.
@@ -86,7 +110,7 @@ uv run --locked ruff format --check app tests
 uv run --locked python -m unittest discover -s tests -v
 ```
 
-GitHub Actions menjalankan tiga pemeriksaan tersebut pada push dan pull request. Pengujian memakai transport LLM simulasi. Panggilan langsung memerlukan API key provider.
+GitHub Actions menjalankan tiga pemeriksaan tersebut pada push dan pull request. Pengujian RAG membuka ulang indeks ChromaDB lokal dan menjalankan endpoint chat dengan embedding serta respons LLM simulasi. Panggilan langsung memerlukan API key provider.
 
 ## Integrasi prediksi
 

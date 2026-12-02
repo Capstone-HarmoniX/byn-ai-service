@@ -5,6 +5,7 @@ description = "AI service for BYN Jaya Perkasa Grosir"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "chromadb>=1.5.9,<2",
     "fastapi>=0.165.0",
     "google-genai>=3.6.1",
     "httpx2>=2.16.2",
