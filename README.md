@@ -2,7 +2,7 @@
 
 Layanan FastAPI untuk integrasi fitur AI BYN Jaya Perkasa Grosir dengan backend aplikasi.
 
-BYN mencatat penjualan, stok, dan bon toko secara manual. AI Business Assistant menjawab pertanyaan pemilik tentang data tersebut berdasarkan konteks yang dikirim backend Next.js, sesuai bagian 4.1 dan 4.3 kontrak A26-CS018 v1.2.
+BYN mencatat penjualan, stok, dan bon toko secara manual. AI Business Assistant menjawab pertanyaan pemilik tentang data tersebut berdasarkan konteks yang dikirim backend Next.js. Endpoint prediksi menghitung kebutuhan stok dari riwayat penjualan yang dikirim backend. Keduanya mengikuti bagian 4.1 sampai 4.3 kontrak A26-CS018 v1.2.
 
 ## Menjalankan secara lokal
 
@@ -110,7 +110,7 @@ uv run --locked ruff format --check app tests
 uv run --locked python -m unittest discover -s tests -v
 ```
 
-GitHub Actions menjalankan tiga pemeriksaan tersebut pada push dan pull request. Tes di CI dijalankan dengan coverage.py. Laporan coverage tampil di ringkasan job dan diunggah ke [Codecov](https://app.codecov.io/gh/Capstone-HarmoniX/byn-ai-service) dengan OIDC dari GitHub Actions, jadi repo tidak perlu menyimpan `CODECOV_TOKEN`. Upload hanya berhasil jika Codecov GitHub App terpasang untuk repo ini. Status Codecov bersifat informasi dan tidak menggagalkan PR. Untuk melihat coverage di lokal:
+GitHub Actions menjalankan pemeriksaan tersebut dan membangun image Docker pada push dan pull request. Tes di CI dijalankan dengan coverage.py. Laporan coverage tampil di ringkasan job dan diunggah ke [Codecov](https://app.codecov.io/gh/Capstone-HarmoniX/byn-ai-service) dengan OIDC dari GitHub Actions, jadi repo tidak perlu menyimpan `CODECOV_TOKEN`. Upload hanya berhasil jika Codecov GitHub App terpasang untuk repo ini. Status Codecov bersifat informasi dan tidak menggagalkan PR. Untuk melihat coverage di lokal:
 
 ```powershell
 uv run --locked coverage run -m unittest discover -s tests
@@ -119,6 +119,43 @@ uv run --locked coverage report
 
 Pengujian RAG membuka ulang indeks ChromaDB lokal dan menjalankan endpoint chat dengan embedding serta respons LLM simulasi. Panggilan langsung memerlukan API key provider.
 
-## Integrasi prediksi
+## Prediksi kebutuhan stok
 
-`modelLoaded` bernilai `false` sampai model prediksi diintegrasikan. Endpoint `POST /api/v1/predict/stock` bergantung pada artefak DS dan kesepakatan tentang horizon serta cakupan riwayat. Notebook memprediksi per minggu dan membutuhkan empat observasi mingguan, sedangkan draf kontrak menyebut horizon 1–30 hari dan minimal 14 entri transaksi.
+Endpoint `POST /api/v1/predict/stock` mengikuti bagian 4.2 kontrak. Backend Next.js mengirim `horizonDays` (1–30) dan hingga 50 produk. Setiap produk membawa stok saat ini, stok minimum, dan riwayat penjualan harian dengan satu entri per tanggal. Tanggal yang muncul dua kali ditolak dengan kode `12`. Layanan AI tidak membaca database.
+
+Sementara model dari tim DS belum dipasang, endpoint memakai baseline `baseline_moving_average`. Baseline menghitung rata-rata dus terjual per hari kalender dalam 28 hari terakhir riwayat, dikali `horizonDays`, lalu dibulatkan ke atas. Hari tanpa entri dihitung sebagai nol penjualan. Rumus restock dan status mengikuti usulan kontrak.
+
+- `recommendedRestockDus = max(0, predictedDemandDus + minStockDus − currentStockDus)`
+- `kritis` jika stok di bawah stok minimum, `menipis` jika stok di bawah kebutuhan ditambah stok minimum, selain itu `aman`.
+
+| HTTP | `responseCode` | Kondisi |
+| --- | --- | --- |
+| 400 | `11` atau `12` | Field wajib kosong atau format request tidak valid |
+| 400 | `13` | Ada produk dengan riwayat kurang dari 14 entri |
+| 401 | `16` | Key antar-layanan tidak valid |
+| 415 | `12` | Content-Type harus JSON |
+| 500 | `99` | Kesalahan internal layanan |
+
+`modelLoaded` di health bernilai `true` jika model dari tim DS berhasil dimuat dari `models/stock_forecast/`. Selama folder itu belum berisi `model.joblib`, atau file gagal dimuat, endpoint memakai baseline dan `modelName` di respons bernilai `baseline_moving_average`. Model mingguan hanya dipakai jika riwayat setiap produk mencakup minimal 28 hari. Format file, fitur yang dihitung, dan tes golden dijelaskan di [README paket model](models/stock_forecast/README.md). Kontrak request dan respons tidak berubah saat model diganti, sehingga backend Next.js tidak perlu diubah.
+
+Langkah memasang atau memperbarui model:
+
+1. Tim DS mengirim `model.joblib`, `metadata.json`, dan `golden.json` lewat pull request ke `models/stock_forecast/`. Naikkan `modelVersion` setiap kali model dilatih ulang.
+2. Samakan versi scikit-learn di `pyproject.toml` dengan `sklearnVersion` di metadata, lalu jalankan `uv lock`.
+3. CI menjalankan tes golden dan membandingkan hasil API dengan angka dari notebook. Merge setelah CI lulus.
+4. Setelah deploy, cek `/api/v1/health` bernilai `modelLoaded: true`. Log setiap request mencatat model, versi, jumlah produk, horizon, dan durasi, tanpa data toko.
+
+Untuk kembali ke model sebelumnya, revert pull request model tersebut lalu deploy ulang. `MODEL_DIR` di `.env` bisa diisi untuk memakai folder model lain.
+
+## Deploy
+
+[Dockerfile](Dockerfile) menjalankan layanan dengan uvicorn di port `PORT` (default 8000) sebagai pengguna non-root. CI membangun image dan memeriksa `/api/v1/health`.
+
+```powershell
+docker build -t byn-ai-service .
+docker run --rm -p 8000:8000 --env-file .env byn-ai-service
+```
+
+Untuk Render, buat Blueprint dari repo ini. [render.yaml](render.yaml) memakai Dockerfile, health check `/api/v1/health`, dan meminta nilai `AI_SERVICE_API_KEY`, `LLM_API_KEY`, serta `LLM_MODEL` saat setup. Isi `AI_SERVICE_URL` di Vercel dengan URL Render dan `AI_SERVICE_API_KEY` dengan nilai yang sama. Paket gratis Render tidur saat tidak dipakai, jadi buka `/api/v1/health` beberapa menit sebelum demo. Indeks RAG di `.rag/` tidak ikut ke image, jadi biarkan `RAG_INDEX_PATH` kosong kecuali indeks dibangun di disk persisten. [Render Blueprint](https://render.com/docs/blueprint-spec)
+
+Jika hosting belum siap, jalankan uvicorn di laptop dan buka akses dengan `cloudflared tunnel --url http://localhost:8000`, lalu pakai URL yang muncul sebagai `AI_SERVICE_URL`.

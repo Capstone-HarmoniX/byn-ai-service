@@ -1,4 +1,5 @@
 import logging
+import os
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -9,14 +10,28 @@ from pydantic import BaseModel
 
 from .chat import router as chat_router
 from .contracts import ApiResponse, ContractError
+from .forecast_model import load_forecast_model
 from .llm import read_llm_config
+from .predict import router as predict_router
 from .rag.vectorstore import open_rag_index
 
 logger = logging.getLogger(__name__)
 
 
+def configure_logging() -> None:
+    app_logger = logging.getLogger("app")
+    if not app_logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+        app_logger.addHandler(handler)
+    level = os.getenv("LOG_LEVEL", "INFO").strip().upper()
+    app_logger.setLevel(logging.getLevelNamesMapping().get(level, logging.INFO))
+
+
 @asynccontextmanager
 async def lifespan(service: FastAPI):
+    configure_logging()
+    service.state.forecast = load_forecast_model()
     index = open_rag_index()
     service.state.rag = index
     try:
@@ -28,6 +43,7 @@ async def lifespan(service: FastAPI):
 
 app = FastAPI(title="BYN AI Service", lifespan=lifespan)
 app.include_router(chat_router)
+app.include_router(predict_router)
 
 
 class HealthStatus(BaseModel):
@@ -50,7 +66,7 @@ async def validation_error(
     if item["type"] == "extra_forbidden":
         path = path[:-1]
     field = ".".join(str(part) for part in path) or "request body"
-    if item["type"] in {"missing", "string_too_short"}:
+    if item["type"] in {"missing", "string_too_short", "too_short"}:
         return await contract_error(
             request, ContractError(400, "11", f"{field} tidak boleh kosong.")
         )
@@ -73,11 +89,12 @@ async def health() -> dict[str, str]:
 
 
 @app.get("/api/v1/health", tags=["Health"])
-async def service_health() -> ApiResponse[HealthStatus]:
+async def service_health(request: Request) -> ApiResponse[HealthStatus]:
     return ApiResponse(
         responseMessage="Layanan aktif.",
         responseCode="00",
         data=HealthStatus(
-            modelLoaded=False, llmConfigured=read_llm_config() is not None
+            modelLoaded=getattr(request.app.state, "forecast", None) is not None,
+            llmConfigured=read_llm_config() is not None,
         ),
     )
