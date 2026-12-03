@@ -110,7 +110,7 @@ uv run --locked ruff format --check app tests
 uv run --locked python -m unittest discover -s tests -v
 ```
 
-GitHub Actions menjalankan tiga pemeriksaan tersebut pada push dan pull request. Tes di CI dijalankan dengan coverage.py. Laporan coverage tampil di ringkasan job dan diunggah ke [Codecov](https://app.codecov.io/gh/Capstone-HarmoniX/byn-ai-service) jika secret `CODECOV_TOKEN` tersedia. Status Codecov bersifat informasi dan tidak menggagalkan PR. Untuk melihat coverage di lokal:
+GitHub Actions menjalankan tiga pemeriksaan tersebut pada push dan pull request. Tes di CI dijalankan dengan coverage.py. Laporan coverage tampil di ringkasan job dan diunggah ke [Codecov](https://app.codecov.io/gh/Capstone-HarmoniX/byn-ai-service) dengan OIDC dari GitHub Actions, jadi repo tidak perlu menyimpan `CODECOV_TOKEN`. Upload hanya berhasil jika Codecov GitHub App terpasang untuk repo ini. Status Codecov bersifat informasi dan tidak menggagalkan PR. Untuk melihat coverage di lokal:
 
 ```powershell
 uv run --locked coverage run -m unittest discover -s tests
