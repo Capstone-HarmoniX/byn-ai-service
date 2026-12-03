@@ -51,6 +51,7 @@ class ChatContractTests(unittest.TestCase):
                     "GEMINI_API_KEY": "",
                     "GEMINI_MODEL": "",
                     "RAG_INDEX_PATH": "",
+                    "MODEL_DIR": "tests/no-model",
                 },
             )
         )

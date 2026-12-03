@@ -1,12 +1,16 @@
+import logging
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal, Self
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from .chat_models import CalendarDate, ChatInput, Quantity
 from .contracts import ApiResponse, ContractError, JsonRoute, check_service_key
+from .forecast_model import HISTORY_WEEKS, ForecastModel, covers_weeks
 
+logger = logging.getLogger(__name__)
 router = APIRouter(
     prefix="/api/v1", tags=["Prediksi Kebutuhan Stok"], route_class=JsonRoute
 )
@@ -72,8 +76,7 @@ def forecast_demand(history: list[SalesEntry], horizon_days: int) -> int:
     return -(-sold * horizon_days // days)
 
 
-def predict_product(product: ProductHistory, horizon_days: int) -> StockPrediction:
-    demand = forecast_demand(product.salesHistory, horizon_days)
+def predict_product(product: ProductHistory, demand: int) -> StockPrediction:
     needed = demand + product.minStockDus
     if product.currentStockDus < product.minStockDus:
         status: StockStatus = "kritis"
@@ -109,7 +112,10 @@ def predict_product(product: ProductHistory, horizon_days: int) -> StockPredicti
         },
     },
 )
-def predict_stock(payload: PredictRequest) -> ApiResponse[PredictResponse]:
+def predict_stock(
+    payload: PredictRequest, request: Request
+) -> ApiResponse[PredictResponse]:
+    started = time.perf_counter()
     if any(len(p.salesHistory) < MIN_HISTORY_ENTRIES for p in payload.products):
         raise ContractError(
             400,
@@ -117,16 +123,51 @@ def predict_stock(payload: PredictRequest) -> ApiResponse[PredictResponse]:
             "Riwayat penjualan tidak cukup untuk prediksi "
             f"(minimal {MIN_HISTORY_ENTRIES} entri).",
         )
+
+    model: ForecastModel | None = getattr(request.app.state, "forecast", None)
+    if model and not all(covers_weeks(p.salesHistory) for p in payload.products):
+        # The weekly model needs four full weeks of lags for every product.
+        logger.info("History shorter than %d weeks; using baseline", HISTORY_WEEKS)
+        model = None
+    predictions = None
+    if model:
+        try:
+            predictions = [
+                predict_product(
+                    p, model.predict_demand(p.salesHistory, payload.horizonDays)
+                )
+                for p in payload.products
+            ]
+        except Exception as error:  # noqa: BLE001 - any model failure falls back
+            logger.error(
+                "Forecast model failed (%s); using baseline", type(error).__name__
+            )
+            model = None
+    if predictions is None:
+        predictions = [
+            predict_product(p, forecast_demand(p.salesHistory, payload.horizonDays))
+            for p in payload.products
+        ]
+    name, version = (
+        (model.name, model.version) if model else (MODEL_NAME, MODEL_VERSION)
+    )
+
+    logger.info(
+        "predict model=%s version=%s products=%d horizonDays=%d durationMs=%.1f",
+        name,
+        version,
+        len(payload.products),
+        payload.horizonDays,
+        (time.perf_counter() - started) * 1000,
+    )
     return ApiResponse(
         responseMessage="Prediksi berhasil dibuat.",
         responseCode="00",
         data=PredictResponse(
-            modelName=MODEL_NAME,
-            modelVersion=MODEL_VERSION,
+            modelName=name,
+            modelVersion=version,
             generatedAt=datetime.now(UTC),
             horizonDays=payload.horizonDays,
-            predictions=[
-                predict_product(p, payload.horizonDays) for p in payload.products
-            ],
+            predictions=predictions,
         ),
     )
