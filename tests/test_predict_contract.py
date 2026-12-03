@@ -135,6 +135,7 @@ class PredictContractTests(unittest.TestCase):
             "P001", 50, 10, history([2] * 13) + [{"date": "2026-13-01", "qtyDus": 1}]
         )
         negative = product("P001", 50, 10, history([2] * 13 + [-1]))
+        duplicate = product("P001", 50, 10, history([2] * 13) + history([2])[:1])
         cases = [
             ({"products": [valid]}, "11"),
             ({"horizonDays": 7}, "11"),
@@ -146,6 +147,7 @@ class PredictContractTests(unittest.TestCase):
             ({"horizonDays": 7, "products": [valid | {"currentStockDus": -1}]}, "12"),
             ({"horizonDays": 7, "products": [negative]}, "12"),
             ({"horizonDays": 7, "products": [bad_date]}, "12"),
+            ({"horizonDays": 7, "products": [duplicate]}, "12"),
             ({"horizonDays": 7, "products": [valid | {"productId": "x" * 37}]}, "12"),
         ]
         for payload, code in cases:

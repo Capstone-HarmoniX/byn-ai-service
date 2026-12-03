@@ -143,6 +143,27 @@ class ForecastModelTests(unittest.TestCase):
                     data = self.predict(client, four_weeks())
                 self.assertEqual(data["modelName"], "baseline_moving_average")
 
+    def test_model_failure_at_request_time_falls_back_to_baseline(self):
+        save_model(self.model_dir)
+        client = self.start()
+        with (
+            patch(
+                "app.forecast_model.ForecastModel.predict_demand",
+                side_effect=ValueError,
+            ),
+            self.assertLogs("app.predict", "ERROR"),
+        ):
+            data = self.predict(client, four_weeks())
+        self.assertEqual(data["modelName"], "baseline_moving_average")
+
+    def test_unexpected_load_errors_fall_back_to_baseline(self):
+        save_model(self.model_dir)
+        with (
+            patch("app.forecast_model.joblib.load", side_effect=IndexError),
+            self.assertLogs("app.forecast_model", "ERROR"),
+        ):
+            self.assertFalse(self.start().get(HEALTH).json()["data"]["modelLoaded"])
+
     def test_warns_when_sklearn_version_differs(self):
         save_model(self.model_dir, sklearnVersion="0.0.1")
         with self.assertLogs("app.forecast_model", "WARNING") as logs:

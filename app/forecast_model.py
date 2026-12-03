@@ -8,7 +8,6 @@ import json
 import logging
 import math
 import os
-import pickle
 import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -131,16 +130,7 @@ def load_forecast_model() -> ForecastModel | None:
             logger.info("No forecast model in %s; using baseline", directory)
             return None
         model = read_model(directory)
-    except (
-        OSError,
-        EOFError,
-        pickle.UnpicklingError,
-        ImportError,
-        AttributeError,
-        KeyError,
-        TypeError,
-        ValueError,
-    ) as error:
+    except Exception as error:  # noqa: BLE001 - unpickling can raise anything
         logger.error(
             "Could not load forecast model (%s: %s); using baseline",
             type(error).__name__,

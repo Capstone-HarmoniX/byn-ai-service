@@ -1,10 +1,10 @@
 import logging
 import time
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from .chat_models import CalendarDate, ChatInput, Quantity
 from .contracts import ApiResponse, ContractError, JsonRoute, check_service_key
@@ -36,6 +36,13 @@ class ProductHistory(ChatInput):
     currentStockDus: Quantity
     minStockDus: Quantity = 0
     salesHistory: list[SalesEntry]
+
+    @model_validator(mode="after")
+    def unique_dates(self) -> Self:
+        dates = [entry.date for entry in self.salesHistory]
+        if len(set(dates)) != len(dates):
+            raise ValueError("Setiap tanggal salesHistory hanya boleh muncul sekali.")
+        return self
 
 
 class PredictRequest(ChatInput):
@@ -122,14 +129,28 @@ def predict_stock(
         # The weekly model needs four full weeks of lags for every product.
         logger.info("History shorter than %d weeks; using baseline", HISTORY_WEEKS)
         model = None
-    demand = model.predict_demand if model else forecast_demand
+    predictions = None
+    if model:
+        try:
+            predictions = [
+                predict_product(
+                    p, model.predict_demand(p.salesHistory, payload.horizonDays)
+                )
+                for p in payload.products
+            ]
+        except Exception as error:  # noqa: BLE001 - any model failure falls back
+            logger.error(
+                "Forecast model failed (%s); using baseline", type(error).__name__
+            )
+            model = None
+    if predictions is None:
+        predictions = [
+            predict_product(p, forecast_demand(p.salesHistory, payload.horizonDays))
+            for p in payload.products
+        ]
     name, version = (
         (model.name, model.version) if model else (MODEL_NAME, MODEL_VERSION)
     )
-    predictions = [
-        predict_product(p, demand(p.salesHistory, payload.horizonDays))
-        for p in payload.products
-    ]
 
     logger.info(
         "predict model=%s version=%s products=%d horizonDays=%d durationMs=%.1f",
