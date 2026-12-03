@@ -129,4 +129,26 @@ Sementara model dari tim DS belum dipasang, endpoint memakai baseline `baseline_
 | 415 | `12` | Content-Type harus JSON |
 | 500 | `99` | Kesalahan internal layanan |
 
-`modelLoaded` di health tetap `false` selama baseline yang dipakai. Notebook DS memprediksi per minggu dengan fitur lag dan rata-rata empat minggu. Untuk memasang model itu, layanan perlu menjumlahkan riwayat harian per minggu, membentuk fitur yang sama dengan notebook, lalu mengubah prediksi mingguan ke `horizonDays`. Kontrak request dan respons tidak berubah, sehingga backend Next.js tidak perlu diubah.
+`modelLoaded` di health bernilai `true` jika model dari tim DS berhasil dimuat dari `models/stock_forecast/`. Selama folder itu belum berisi `model.joblib`, atau file gagal dimuat, endpoint memakai baseline dan `modelName` di respons bernilai `baseline_moving_average`. Model mingguan hanya dipakai jika riwayat setiap produk mencakup minimal 28 hari. Format file, fitur yang dihitung, dan tes golden dijelaskan di [README paket model](models/stock_forecast/README.md). Kontrak request dan respons tidak berubah saat model diganti, sehingga backend Next.js tidak perlu diubah.
+
+Langkah memasang atau memperbarui model:
+
+1. Tim DS mengirim `model.joblib`, `metadata.json`, dan `golden.json` lewat pull request ke `models/stock_forecast/`. Naikkan `modelVersion` setiap kali model dilatih ulang.
+2. Samakan versi scikit-learn di `pyproject.toml` dengan `sklearnVersion` di metadata, lalu jalankan `uv lock`.
+3. CI menjalankan tes golden dan membandingkan hasil API dengan angka dari notebook. Merge setelah CI lulus.
+4. Setelah deploy, cek `/api/v1/health` bernilai `modelLoaded: true`. Log setiap request mencatat model, versi, jumlah produk, horizon, dan durasi, tanpa data toko.
+
+Untuk kembali ke model sebelumnya, revert pull request model tersebut lalu deploy ulang. `MODEL_DIR` di `.env` bisa diisi untuk memakai folder model lain.
+
+## Deploy
+
+[Dockerfile](Dockerfile) menjalankan layanan dengan uvicorn di port `PORT` (default 8000) sebagai pengguna non-root. CI membangun image dan memeriksa `/api/v1/health`.
+
+```powershell
+docker build -t byn-ai-service .
+docker run --rm -p 8000:8000 --env-file .env byn-ai-service
+```
+
+Untuk Render, buat Blueprint dari repo ini. [render.yaml](render.yaml) memakai Dockerfile, health check `/api/v1/health`, dan meminta nilai `AI_SERVICE_API_KEY`, `LLM_API_KEY`, serta `LLM_MODEL` saat setup. Isi `AI_SERVICE_URL` di Vercel dengan URL Render dan `AI_SERVICE_API_KEY` dengan nilai yang sama. Paket gratis Render tidur saat tidak dipakai, jadi buka `/api/v1/health` beberapa menit sebelum demo. Indeks RAG di `.rag/` tidak ikut ke image, jadi biarkan `RAG_INDEX_PATH` kosong kecuali indeks dibangun di disk persisten. [Render Blueprint](https://render.com/docs/blueprint-spec)
+
+Jika hosting belum siap, jalankan uvicorn di laptop dan buka akses dengan `cloudflared tunnel --url http://localhost:8000`, lalu pakai URL yang muncul sebagai `AI_SERVICE_URL`.

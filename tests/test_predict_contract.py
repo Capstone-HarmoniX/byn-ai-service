@@ -32,7 +32,13 @@ def product(product_id, current, minimum, sales=None):
 class PredictContractTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(
-            patch.dict(os.environ, {"AI_SERVICE_API_KEY": "test-service-key"})
+            patch.dict(
+                os.environ,
+                {
+                    "AI_SERVICE_API_KEY": "test-service-key",
+                    "MODEL_DIR": "tests/no-model",
+                },
+            )
         )
         self.client = self.enterContext(TestClient(app))
 

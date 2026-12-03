@@ -21,3 +21,19 @@ jobs:
       - run: uv run --locked ruff check app tests
       - run: uv run --locked ruff format --check app tests
       - run: uv run --locked python -m unittest discover -s tests -v
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t byn-ai-service .
+      - name: Start container and check health
+        run: |
+          docker run -d --name ai -p 8000:8000 -e AI_SERVICE_API_KEY=ci-key byn-ai-service
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/api/v1/health; then exit 0; fi
+            sleep 2
+          done
+          docker logs ai
+          exit 1
