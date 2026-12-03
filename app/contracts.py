@@ -1,11 +1,15 @@
+import os
 from collections.abc import Awaitable, Callable
-from typing import Generic, TypeVar
+from hmac import compare_digest
+from typing import Annotated, Generic, TypeVar
 
-from fastapi import Request, Response
+from fastapi import Depends, Request, Response
 from fastapi.routing import APIRoute
+from fastapi.security import APIKeyHeader
 from pydantic import BaseModel
 
 Data = TypeVar("Data")
+service_key = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
 class ApiResponse(BaseModel, Generic[Data]):
@@ -34,3 +38,11 @@ class JsonRoute(APIRoute):
             return await handler(request)
 
         return require_json
+
+
+def check_service_key(token: Annotated[str | None, Depends(service_key)]) -> None:
+    expected = os.getenv("AI_SERVICE_API_KEY", "").strip()
+    if not expected:
+        raise ContractError(500, "99", "Autentikasi layanan AI belum dikonfigurasi.")
+    if not token or not compare_digest(token.encode(), expected.encode()):
+        raise ContractError(401, "16", "API key tidak valid.")

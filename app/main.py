@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from .chat import router as chat_router
 from .contracts import ApiResponse, ContractError
 from .llm import read_llm_config
+from .predict import router as predict_router
 from .rag.vectorstore import open_rag_index
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,7 @@ async def lifespan(service: FastAPI):
 
 app = FastAPI(title="BYN AI Service", lifespan=lifespan)
 app.include_router(chat_router)
+app.include_router(predict_router)
 
 
 class HealthStatus(BaseModel):
@@ -50,7 +52,7 @@ async def validation_error(
     if item["type"] == "extra_forbidden":
         path = path[:-1]
     field = ".".join(str(part) for part in path) or "request body"
-    if item["type"] in {"missing", "string_too_short"}:
+    if item["type"] in {"missing", "string_too_short", "too_short"}:
         return await contract_error(
             request, ContractError(400, "11", f"{field} tidak boleh kosong.")
         )
