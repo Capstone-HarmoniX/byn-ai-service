@@ -1,8 +1,8 @@
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from .chat_models import CalendarDate, ChatInput, Quantity
 from .contracts import ApiResponse, ContractError, JsonRoute, check_service_key
@@ -32,6 +32,13 @@ class ProductHistory(ChatInput):
     currentStockDus: Quantity
     minStockDus: Quantity = 0
     salesHistory: list[SalesEntry]
+
+    @model_validator(mode="after")
+    def unique_dates(self) -> Self:
+        dates = [entry.date for entry in self.salesHistory]
+        if len(set(dates)) != len(dates):
+            raise ValueError("Setiap tanggal salesHistory hanya boleh muncul sekali.")
+        return self
 
 
 class PredictRequest(ChatInput):

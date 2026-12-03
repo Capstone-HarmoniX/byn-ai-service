@@ -114,7 +114,7 @@ GitHub Actions menjalankan tiga pemeriksaan tersebut pada push dan pull request.
 
 ## Prediksi kebutuhan stok
 
-Endpoint `POST /api/v1/predict/stock` mengikuti bagian 4.2 kontrak. Backend Next.js mengirim `horizonDays` (1–30) dan hingga 50 produk. Setiap produk membawa stok saat ini, stok minimum, dan riwayat penjualan harian. Layanan AI tidak membaca database.
+Endpoint `POST /api/v1/predict/stock` mengikuti bagian 4.2 kontrak. Backend Next.js mengirim `horizonDays` (1–30) dan hingga 50 produk. Setiap produk membawa stok saat ini, stok minimum, dan riwayat penjualan harian dengan satu entri per tanggal. Tanggal yang muncul dua kali ditolak dengan kode `12`. Layanan AI tidak membaca database.
 
 Sementara model dari tim DS belum dipasang, endpoint memakai baseline `baseline_moving_average`. Baseline menghitung rata-rata dus terjual per hari kalender dalam 28 hari terakhir riwayat, dikali `horizonDays`, lalu dibulatkan ke atas. Hari tanpa entri dihitung sebagai nol penjualan. Rumus restock dan status mengikuti usulan kontrak.
 
