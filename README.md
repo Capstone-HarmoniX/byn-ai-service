@@ -2,7 +2,7 @@
 
 Layanan FastAPI untuk integrasi fitur AI BYN Jaya Perkasa Grosir dengan backend aplikasi.
 
-BYN mencatat penjualan, stok, dan bon toko secara manual. AI Business Assistant menjawab pertanyaan pemilik tentang data tersebut berdasarkan konteks yang dikirim backend Next.js, sesuai bagian 4.1 dan 4.3 kontrak A26-CS018 v1.2.
+BYN mencatat penjualan, stok, dan bon toko secara manual. AI Business Assistant menjawab pertanyaan pemilik tentang data tersebut berdasarkan konteks yang dikirim backend Next.js. Endpoint prediksi menghitung kebutuhan stok dari riwayat penjualan yang dikirim backend. Keduanya mengikuti bagian 4.1 sampai 4.3 kontrak A26-CS018 v1.2.
 
 ## Menjalankan secara lokal
 
@@ -112,6 +112,21 @@ uv run --locked python -m unittest discover -s tests -v
 
 GitHub Actions menjalankan tiga pemeriksaan tersebut pada push dan pull request. Pengujian RAG membuka ulang indeks ChromaDB lokal dan menjalankan endpoint chat dengan embedding serta respons LLM simulasi. Panggilan langsung memerlukan API key provider.
 
-## Integrasi prediksi
+## Prediksi kebutuhan stok
 
-`modelLoaded` bernilai `false` sampai model prediksi diintegrasikan. Endpoint `POST /api/v1/predict/stock` bergantung pada artefak DS dan kesepakatan tentang horizon serta cakupan riwayat. Notebook memprediksi per minggu dan membutuhkan empat observasi mingguan, sedangkan draf kontrak menyebut horizon 1–30 hari dan minimal 14 entri transaksi.
+Endpoint `POST /api/v1/predict/stock` mengikuti bagian 4.2 kontrak. Backend Next.js mengirim `horizonDays` (1–30) dan hingga 50 produk. Setiap produk membawa stok saat ini, stok minimum, dan riwayat penjualan harian. Layanan AI tidak membaca database.
+
+Sementara model dari tim DS belum dipasang, endpoint memakai baseline `baseline_moving_average`. Baseline menghitung rata-rata dus terjual per hari kalender dalam 28 hari terakhir riwayat, dikali `horizonDays`, lalu dibulatkan ke atas. Hari tanpa entri dihitung sebagai nol penjualan. Rumus restock dan status mengikuti usulan kontrak.
+
+- `recommendedRestockDus = max(0, predictedDemandDus + minStockDus − currentStockDus)`
+- `kritis` jika stok di bawah stok minimum, `menipis` jika stok di bawah kebutuhan ditambah stok minimum, selain itu `aman`.
+
+| HTTP | `responseCode` | Kondisi |
+| --- | --- | --- |
+| 400 | `11` atau `12` | Field wajib kosong atau format request tidak valid |
+| 400 | `13` | Ada produk dengan riwayat kurang dari 14 entri |
+| 401 | `16` | Key antar-layanan tidak valid |
+| 415 | `12` | Content-Type harus JSON |
+| 500 | `99` | Kesalahan internal layanan |
+
+`modelLoaded` di health tetap `false` selama baseline yang dipakai. Notebook DS memprediksi per minggu dengan fitur lag dan rata-rata empat minggu. Untuk memasang model itu, layanan perlu menjumlahkan riwayat harian per minggu, membentuk fitur yang sama dengan notebook, lalu mengubah prediksi mingguan ke `horizonDays`. Kontrak request dan respons tidak berubah, sehingga backend Next.js tidak perlu diubah.
