@@ -22,5 +22,14 @@ default = true
 
 [dependency-groups]
 dev = [
+    "coverage>=7.18.0",
     "ruff>=0.17.6",
 ]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
