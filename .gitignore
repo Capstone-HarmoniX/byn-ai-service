@@ -6,3 +6,6 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# /train (delete klo mau dimasukkin ke repo)
+/train/datasets/FMCG_2022_2024.csv
