@@ -110,7 +110,14 @@ uv run --locked ruff format --check app tests
 uv run --locked python -m unittest discover -s tests -v
 ```
 
-GitHub Actions menjalankan tiga pemeriksaan tersebut pada push dan pull request. Pengujian RAG membuka ulang indeks ChromaDB lokal dan menjalankan endpoint chat dengan embedding serta respons LLM simulasi. Panggilan langsung memerlukan API key provider.
+GitHub Actions menjalankan tiga pemeriksaan tersebut pada push dan pull request. Tes di CI dijalankan dengan coverage.py. Laporan coverage tampil di ringkasan job dan diunggah ke [Codecov](https://app.codecov.io/gh/Capstone-HarmoniX/byn-ai-service) jika secret `CODECOV_TOKEN` tersedia. Status Codecov bersifat informasi dan tidak menggagalkan PR. Untuk melihat coverage di lokal:
+
+```powershell
+uv run --locked coverage run -m unittest discover -s tests
+uv run --locked coverage report
+```
+
+Pengujian RAG membuka ulang indeks ChromaDB lokal dan menjalankan endpoint chat dengan embedding serta respons LLM simulasi. Panggilan langsung memerlukan API key provider.
 
 ## Integrasi prediksi
 

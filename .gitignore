@@ -1,6 +1,8 @@
 .venv/
 .ruff_cache/
 .rag/
+.coverage
+coverage.xml
 __pycache__/
 *.py[cod]
 .env
