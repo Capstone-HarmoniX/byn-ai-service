@@ -13,7 +13,7 @@ Prediksi Minggu Depan adalah hasil forecasting yang memperkirakan total perminta
 Total Stok Gudang menunjukkan jumlah seluruh persediaan produk yang tersedia di gudang. Nilainya ditampilkan dalam satuan dus.
 
 ## Apa arti KPI Produk Perlu Restock?
-Produk Perlu Restock menunjukkan produk yang jumlah stoknya berada di bawah ambang batas stok minimum. Untuk aturan yang berlaku saat ini, ambang batas tersebut ditetapkan sebesar 20 dus. Produk dengan stok kurang dari 20 dus termasuk produk yang perlu direstock. Ambang ini merupakan ketentuan sementara dan dapat berubah apabila kebijakan stok diperbarui.
+Produk Perlu Restock menunjukkan produk yang jumlah stok aktualnya berada di bawah stok minimum yang telah ditentukan untuk produk tersebut. Stok minimum diatur secara individual ketika pengguna menambahkan produk ke aplikasi melalui kolom Stok Minimum (dus). Dengan demikian, setiap produk dapat memiliki ambang batas stok minimum yang berbeda.
 
 ## Bagaimana cara membaca Ranking Penjualan Produk?
 Ranking Penjualan Produk menampilkan urutan produk berdasarkan jumlah dus yang terjual. Pengguna dapat mengurutkan ranking dari nilai tertinggi atau terendah serta memilih periode yang ingin dianalisis. Produk dengan jumlah dus terjual lebih banyak akan berada pada posisi ranking yang lebih tinggi ketika urutan tertinggi dipilih.
@@ -47,5 +47,3 @@ Tren Penjualan Bulanan dan Perbandingan Pembayaran Cash dan Bon menyediakan filt
 
 ## Apa perbedaan dashboard Manajemen Stok dan Manajemen Keuangan?
 Manajemen Stok berfokus pada permintaan, prediksi kebutuhan, persediaan gudang, restock, ranking penjualan produk, dan pola permintaan. Manajemen Keuangan berfokus pada nilai penjualan, piutang, tren penjualan, perbandingan pembayaran cash dan bon, serta umur piutang pelanggan. Keduanya menyajikan ringkasan operasional dari sudut pandang yang berbeda.
-
----
