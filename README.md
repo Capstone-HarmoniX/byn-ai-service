@@ -46,6 +46,23 @@ Salin `.env.example` ke `.env`, lalu isi `AI_SERVICE_API_KEY` dan `LLM_API_KEY`.
 | `gemini` (default) | `LLM_MODEL` opsional. Instalasi lama dapat tetap memakai `GEMINI_API_KEY` dan `GEMINI_MODEL`. [Google AI Studio](https://ai.google.dev/gemini-api/docs/generate-content/text-generation) |
 | `openai-compatible` | Isi `LLM_MODEL` dan `LLM_BASE_URL`, misalnya `https://api.openai.com/v1`. Provider dan model harus mendukung Chat Completions dengan respons JSON Schema. [Spesifikasi Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) |
 
+### OpenRouter dengan model gratis
+
+OpenRouter memakai format Chat Completions, jadi cukup dipilih lewat `openai-compatible`. Buat key di [openrouter.ai/keys](https://openrouter.ai/keys), lalu isi `.env`.
+
+```text
+LLM_PROVIDER=openai-compatible
+LLM_BASE_URL=https://openrouter.ai/api/v1
+LLM_MODEL=nvidia/nemotron-3.5-super-vl:free
+LLM_API_KEY=<key OpenRouter>
+```
+
+Chatbot memakai respons JSON Schema, sehingga model harus mendukung `structured_outputs`. Daftar model gratis yang mendukungnya bisa dicek lewat `https://openrouter.ai/api/v1/models`, dengan nama berakhiran `:free` dan `structured_outputs` di `supported_parameters`. Model gratis punya kuota kecil, kadang lambat (hasil uji 3 sampai 29 detik), dan nama modelnya bisa berubah. Cek lagi sebelum demo. Hasil uji ada di [docs/uji-chatbot.md](docs/uji-chatbot.md).
+
+### Jawaban cadangan saat LLM gagal
+
+Jika `CHAT_FALLBACK=true` dan LLM yang sudah dikonfigurasi membalas kuota habis (kode `15`) atau tidak tersedia (kode `14`), layanan menjawab langsung dari `context` dengan template, tanpa LLM. Jawaban cadangan mencakup stok per produk, produk di bawah stok minimum, ringkasan penjualan, dan daftar bon beserta totalnya. Setiap jawaban ditutup dengan catatan bahwa jawaban berasal dari data aplikasi. Pertanyaan yang tidak cocok dengan topik itu tetap menghasilkan kode `14` atau `15`. Konfigurasi LLM yang belum diisi dan error lain tidak ditutupi. Tanpa `CHAT_FALLBACK`, perilaku tetap sesuai kontrak.
+
 Jalankan layanan dengan konfigurasi tersebut.
 
 ```powershell
@@ -156,6 +173,6 @@ docker build -t byn-ai-service .
 docker run --rm -p 8000:8000 --env-file .env byn-ai-service
 ```
 
-Untuk Render, buat Blueprint dari repo ini. [render.yaml](render.yaml) memakai Dockerfile, health check `/api/v1/health`, dan meminta nilai `AI_SERVICE_API_KEY`, `LLM_API_KEY`, serta `LLM_MODEL` saat setup. Isi `AI_SERVICE_URL` di Vercel dengan URL Render dan `AI_SERVICE_API_KEY` dengan nilai yang sama. Paket gratis Render tidur saat tidak dipakai, jadi buka `/api/v1/health` beberapa menit sebelum demo. Indeks RAG di `.rag/` tidak ikut ke image, jadi biarkan `RAG_INDEX_PATH` kosong kecuali indeks dibangun di disk persisten. [Render Blueprint](https://render.com/docs/blueprint-spec)
+Untuk Render, buat Blueprint dari repo ini. [render.yaml](render.yaml) memakai Dockerfile, health check `/api/v1/health`, OpenRouter dengan model gratis, dan `CHAT_FALLBACK=true`. Saat setup, Render hanya meminta `AI_SERVICE_API_KEY` dan `LLM_API_KEY`. Tempel key langsung di dashboard Render, jangan lewat chat atau commit. Isi `AI_SERVICE_URL` di Vercel dengan URL Render dan `AI_SERVICE_API_KEY` dengan nilai yang sama. Paket gratis Render tidur saat tidak dipakai, jadi buka `/api/v1/health` beberapa menit sebelum demo. Indeks RAG di `.rag/` tidak ikut ke image, jadi biarkan `RAG_INDEX_PATH` kosong kecuali indeks dibangun di disk persisten. [Render Blueprint](https://render.com/docs/blueprint-spec)
 
 Jika hosting belum siap, jalankan uvicorn di laptop dan buka akses dengan `cloudflared tunnel --url http://localhost:8000`, lalu pakai URL yang muncul sebagai `AI_SERVICE_URL`.

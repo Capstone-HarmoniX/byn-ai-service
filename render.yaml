@@ -8,10 +8,14 @@ services:
       - key: AI_SERVICE_API_KEY
         sync: false
       - key: LLM_PROVIDER
-        value: gemini
+        value: openai-compatible
+      - key: LLM_BASE_URL
+        value: https://openrouter.ai/api/v1
+      - key: LLM_MODEL
+        value: nvidia/nemotron-3.5-super-vl:free
       - key: LLM_API_KEY
         sync: false
-      - key: LLM_MODEL
-        sync: false
+      - key: CHAT_FALLBACK
+        value: "true"
       - key: LOG_LEVEL
         value: INFO
