@@ -19,6 +19,7 @@ Tim A26-CS018, Asah 2026. API mengikuti bagian 4.1 sampai 4.3 dari API Contract 
 - [Pengujian dan CI](#pengujian-dan-ci)
 - [Deploy](#deploy)
 - [Pemecahan masalah](#pemecahan-masalah)
+- [Dokumentasi lain](#dokumentasi-lain)
 
 ## Ringkasan dan status
 
@@ -287,7 +288,7 @@ Langkah memakai RAG:
 3. Setel `RAG_INDEX_PATH=.rag/chroma-demo` di `.env`, lalu jalankan ulang FastAPI. Untuk memperbarui dokumen atau mencoba ulang build yang gagal, buat indeks di folder baru. FastAPI hanya membuka indeks yang ditandai selesai.
 4. Coba `POST /api/v1/chat` dengan `Apa arti stok minimum?` dan `"context": {"stock": []}`. Jawabannya seharusnya mencantumkan `Sumber: panduan-simulasi.md`.
 
-Kosongkan `RAG_INDEX_PATH` untuk chat tanpa RAG. Jika embedding gagal atau hasil kurang relevan, chat kembali memakai `context` dari Next.js. Uji `RAG_SCORE_THRESHOLD` pada pertanyaan dan dokumen tim sebelum demo. Teks dokumen dan pertanyaan pencarian dikirim ke provider embedding, jadi jangan masukkan data rahasia. Panduan menulis dokumen untuk tim DS ada di brief RAG yang dibagikan terpisah. [Gemini Embedding](https://ai.google.dev/gemini-api/docs/embeddings) · [ChromaDB](https://docs.trychroma.com/reference/python/client)
+Kosongkan `RAG_INDEX_PATH` untuk chat tanpa RAG. Jika embedding gagal atau hasil kurang relevan, chat kembali memakai `context` dari Next.js. Uji `RAG_SCORE_THRESHOLD` pada pertanyaan dan dokumen tim sebelum demo. Teks dokumen dan pertanyaan pencarian dikirim ke provider embedding, jadi jangan masukkan data rahasia. Panduan menulis dokumen ada di [docs/panduan-dokumen-rag.md](docs/panduan-dokumen-rag.md). [Gemini Embedding](https://ai.google.dev/gemini-api/docs/embeddings) · [ChromaDB](https://docs.trychroma.com/reference/python/client)
 
 ## Data, preprocessing, dan evaluasi model
 
@@ -357,3 +358,12 @@ Jika hosting belum siap, jalankan uvicorn di laptop dan buka akses dengan `cloud
 | Prediksi 400 kode `13` | Ada produk dengan riwayat kurang dari 14 entri | Backend sebaiknya menyaring produk tersebut sebelum memanggil. |
 | `modelLoaded` tetap `false` | `model.joblib` belum ada atau gagal dimuat | Lihat log saat start, lalu cek [panduan paket model](models/stock_forecast/README.md). |
 | RAG tidak memberi sumber | `RAG_INDEX_PATH` kosong, indeks belum selesai, atau pertanyaan tidak berpola prosedural | Buat indeks di folder baru dan awali pertanyaan dengan "Apa arti…" atau "Bagaimana cara…". |
+
+## Dokumentasi lain
+
+| Dokumen | Isi |
+| --- | --- |
+| [docs/integrasi-ml-ai.md](docs/integrasi-ml-ai.md) | Alur kerja dari layar sampai layanan AI, pembagian tanggung jawab, saat ada yang gagal, daftar periksa penyambungan, dan skenario uji dari web |
+| [docs/panduan-dokumen-rag.md](docs/panduan-dokumen-rag.md) | Cara menulis dokumen panduan untuk RAG |
+| [docs/uji-chatbot.md](docs/uji-chatbot.md) | Hasil uji chatbot dengan LLM sungguhan |
+| [models/stock_forecast/README.md](models/stock_forecast/README.md) | Format paket model prediksi dari tim DS |

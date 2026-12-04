@@ -1,0 +1,180 @@
+# Alur kerja dan integrasi ML dan AI
+
+Dokumen ini menjelaskan bagaimana fitur AI BYN tersambung dari layar aplikasi sampai layanan AI, siapa mengerjakan apa, dan cara menguji serta memasang bagian yang masih menunggu. Untuk detail endpoint dan konfigurasi, lihat [README](../README.md).
+
+## 1. Gambaran
+
+Ada dua fitur AI. Keduanya dipanggil dari backend Next.js ([`stock-fs-app`](https://github.com/Capstone-HarmoniX/stock-fs-app)) ke layanan FastAPI di repo ini. Browser tidak pernah memanggil layanan AI, sehingga key LLM tidak sampai ke browser.
+
+| Fitur | Layar | Backend Next.js | Layanan AI (repo ini) |
+| --- | --- | --- | --- |
+| Prediksi kebutuhan stok | Kartu prediksi di dashboard | `GET /api/v1/predictions/stock` | `POST /api/v1/predict/stock` |
+| AI Business Assistant | Layar Asisten | `POST /api/v1/chat` | `POST /api/v1/chat` |
+
+Prinsip yang dipegang:
+
+1. **Layanan AI tidak membaca database.** Backend mengambil data dan mengirimnya pada setiap request.
+2. **Data pelanggan tidak dikirim ke LLM.** Toko dikirim sebagai kode (`TOKO-001`) dan backend menggantinya dengan nama toko setelah jawaban kembali.
+3. **Kontrak tetap.** Mengganti baseline dengan model ML, atau mengganti provider LLM, tidak mengubah request dan respons.
+
+## 2. Alur prediksi stok
+
+```mermaid
+sequenceDiagram
+    participant U as Owner
+    participant W as Web (layar dashboard)
+    participant B as Backend Next.js
+    participant DB as Database
+    participant A as Layanan AI
+    U->>W: Buka dashboard
+    W->>B: GET /predictions/stock?horizonDays=7
+    B->>DB: Riwayat penjualan harian (180 hari terakhir)
+    B->>B: Saring produk dengan riwayat < 14 hari
+    B->>A: POST /predict/stock (maks. 50 produk, timeout 15 dtk)
+    A->>A: Model ML, atau baseline jika model belum ada
+    A-->>B: predictedDemandDus, recommendedRestockDus, stockStatus
+    B-->>W: Prediksi + insufficientHistory[]
+    W-->>U: Kartu prediksi
+```
+
+Tanggung jawab tiap bagian:
+
+| Bagian | Yang dikerjakan |
+| --- | --- |
+| Backend Next.js | Mengambil riwayat dari database, menyaring produk dengan riwayat kurang dari 14 entri (dikembalikan sebagai `insufficientHistory`), menjadikan stok negatif menjadi 0, membatasi 50 produk, lalu menambahkan nama produk pada hasil. |
+| Layanan AI | Memvalidasi request, memilih model atau baseline, menghitung `predictedDemandDus`, lalu menghitung restock dan status stok dengan rumus kontrak. |
+| Tim Data Science | Melatih model, mengevaluasi, dan mengirim `model.joblib`, `metadata.json`, dan `golden.json`. |
+
+Rumus yang sama dipakai untuk model dan baseline:
+
+- `recommendedRestockDus = max(0, predictedDemandDus + minStockDus − currentStockDus)`
+- `kritis` jika stok di bawah stok minimum, `menipis` jika stok di bawah `predictedDemandDus + minStockDus`, selain itu `aman`.
+
+### Baseline dan model ML
+
+| Kondisi | Yang dipakai | `modelName` |
+| --- | --- | --- |
+| Belum ada `model.joblib`, file gagal dimuat, atau model gagal saat memprediksi | Baseline: rata-rata dus per hari kalender dalam 28 hari terakhir × `horizonDays`, dibulatkan ke atas | `baseline_moving_average` |
+| Model termuat dan riwayat setiap produk minimal 28 hari | Model dari tim DS dengan fitur mingguan | dari `metadata.json` |
+
+Model dilatih per minggu, sedangkan API menerima riwayat harian dan horizon dalam hari. Layanan menjumlahkan riwayat harian menjadi blok 7 hari, membentuk fitur (`lag_1` sampai `lag_4`, `roll4`, dan fitur kalender), memprediksi per minggu, lalu mengubah hasilnya ke `horizonDays`. Hasil prediksi saat ini bersifat demonstrasi, karena model dilatih dengan data simulasi.
+
+## 3. Alur AI Business Assistant
+
+```mermaid
+sequenceDiagram
+    participant U as Owner
+    participant W as Web (layar Asisten)
+    participant B as Backend Next.js
+    participant DB as Database
+    participant A as Layanan AI
+    participant L as LLM
+    U->>W: "Toko mana yang masih bon?"
+    W->>B: POST /chat {question, sessionId?}
+    B->>DB: Ambil data yang relevan (stok / bon / penjualan)
+    B->>A: POST /chat {sessionId, question, context} (timeout 30 dtk)
+    A->>L: question + context (tanpa sessionId, toko berupa kode)
+    L-->>A: intent, answerType, answer
+    A-->>B: Jawaban
+    B->>B: Ganti TOKO-001 dengan nama toko, simpan ke riwayat
+    B-->>W: Jawaban
+    W-->>U: Balasan
+```
+
+| Bagian | Yang dikerjakan |
+| --- | --- |
+| Backend Next.js | Memilih data berdasarkan kata kunci pertanyaan (stok, bon, penjualan; semua data jika tidak ada yang cocok), mengirim toko sebagai kode, mengganti kode dengan nama toko, dan menyimpan sesi serta riwayat. |
+| Layanan AI | Memvalidasi request, memanggil LLM, memaksa kalimat tetap untuk `no_data` dan `out_of_scope`, dan menjawab dari data jika LLM gagal (opsional). |
+| LLM | Mengklasifikasikan intent dan menyusun jawaban hanya dari `context`. |
+
+Aturan jawaban:
+
+| `answerType` | Kapan | Jawaban |
+| --- | --- | --- |
+| `data` | Data ada di `context` | Jawaban dari LLM |
+| `no_data` | Data yang ditanya tidak ada di `context` | "Maaf, data tersebut tidak tersedia di aplikasi." |
+| `out_of_scope` | Di luar stok, penjualan, dan pembayaran BYN | "Saya bisa membantu menjawab pertanyaan tentang stok, penjualan, dan pembayaran BYN." |
+
+Untuk pertanyaan prosedural seperti "Apa arti stok minimum?", layanan juga mencari dokumen panduan lewat RAG dan mencantumkan nama file di akhir jawaban. Cara menulis dokumennya ada di [panduan-dokumen-rag.md](panduan-dokumen-rag.md).
+
+## 4. Saat ada yang gagal
+
+Kode error dari layanan AI dipetakan backend sebelum sampai ke layar.
+
+| Kejadian | Dari layanan AI | Diterima layar | Perilaku yang diharapkan di layar |
+| --- | --- | --- | --- |
+| LLM tidak tersedia atau timeout | 503, kode `14` | Kode `19` | Chat: pesan error tampil sebagai balasan asisten. |
+| Kuota LLM habis | 429, kode `15` | Kode `19` | Sama. Dengan `CHAT_FALLBACK=true`, chat tetap menjawab dari data. |
+| Riwayat penjualan terlalu pendek | 400, kode `13` | Produk masuk `insufficientHistory` | Kartu prediksi tidak menampilkan produk itu. |
+| Layanan AI mati atau URL salah | tidak ada respons | Kode `19` | Kartu prediksi disembunyikan atau menampilkan "Prediksi belum tersedia". |
+| Key antar-layanan salah | 401, kode `16` | Kode `19` | Perbaiki `AI_SERVICE_API_KEY` di backend dan layanan AI. |
+
+Layanan AI Render paket gratis tidur saat tidak dipakai. Request pertama setelah tidur bisa melewati timeout backend (15 detik untuk prediksi, 30 detik untuk chat) dan tampil sebagai kode `19`. Buka `/api/v1/health` beberapa menit sebelum demo.
+
+## 5. Menyambungkan semuanya
+
+Daftar periksa dari awal sampai bisa dipakai:
+
+| # | Langkah | Siapa | Cara memastikan |
+| --- | --- | --- | --- |
+| 1 | Deploy layanan AI ke Render (lihat [README, bagian Deploy](../README.md#deploy)) | AI Engineer | `/api/v1/health` mengembalikan `llmConfigured: true`. |
+| 2 | Isi `AI_SERVICE_URL` dan `AI_SERVICE_API_KEY` di Vercel, lalu deploy ulang | Full-Stack | Nilai key sama dengan di Render. |
+| 3 | Tanya sesuatu di layar Asisten | Siapa saja | Jawaban muncul, bukan pesan error. |
+| 4 | Buka dashboard | Siapa saja | Kartu prediksi tampil, atau `insufficientHistory` terisi. |
+| 5 | Pasang model dari DS (bagian 7) | AI Engineer dan DS | `modelLoaded: true` di health. |
+| 6 | Pasang dokumen RAG dari DS (bagian 8) | AI Engineer dan DS | Jawaban prosedural memuat `Sumber: ...`. |
+
+## 6. Menguji integrasi dari web
+
+Catat hasil di spreadsheet pengujian tim, dan simpan screenshot sebagai bukti.
+
+| Skenario | Langkah | Hasil yang diharapkan |
+| --- | --- | --- |
+| A. Stok berubah | Stok Produk A 35 dus. Tanya "Berapa dus stok Produk A?". Catat pengiriman 5 dus. Tanya lagi. | Jawaban pertama 35 dus, jawaban kedua 30 dus. |
+| B. Bon lunas | Ada bon TOKO-001 Rp300.000. Tanya "Toko mana yang masih bon?". Tandai lunas. Tanya lagi. | Jawaban pertama menyebut toko itu dan nominalnya, jawaban kedua tidak lagi menyebutnya. |
+| C. Di luar data | Tanya "Ceritakan sejarah sepak bola." | Dialihkan ke topik stok, penjualan, dan pembayaran. |
+| D. Data tidak ada | Tanya stok produk yang tidak ada. | Pesan data tidak tersedia. |
+| E. Prediksi | Buka dashboard dengan produk yang punya riwayat penjualan 14 hari atau lebih. | Kartu prediksi tampil dengan status aman, menipis, atau kritis. |
+| F. Riwayat pendek | Buka dashboard dengan produk yang riwayatnya kurang dari 14 hari. | Produk itu tidak muncul di prediksi dan tercatat di `insufficientHistory`. |
+| G. LLM gagal | Matikan sementara `LLM_API_KEY` di Render (hanya saat uji). | Dengan `CHAT_FALLBACK=true`, pertanyaan stok dan bon tetap dijawab dari data. |
+
+Hasil uji layanan AI sendiri (tanpa web) ada di [uji-chatbot.md](uji-chatbot.md).
+
+## 7. Memasang model ML
+
+Langkah untuk tim Data Science dan AI Engineer. Format file dan fitur ada di [models/stock_forecast/README.md](../models/stock_forecast/README.md).
+
+1. DS mengekspor `model.joblib`, `metadata.json` (nama, versi, urutan fitur, versi scikit-learn), dan `golden.json` (satu contoh request beserta hasil prediksi dari notebook).
+2. DS mengirimnya lewat pull request ke `models/stock_forecast/`.
+3. AI Engineer mencocokkan definisi fitur di [`app/forecast_model.py`](../app/forecast_model.py) dengan notebook dan menyamakan versi scikit-learn di `pyproject.toml`.
+4. CI menjalankan tes golden. Jika angka API sama dengan notebook, merge.
+5. Setelah deploy, pastikan `modelLoaded: true` dan `modelName` di respons sesuai metadata.
+
+Untuk kembali ke model sebelumnya, revert pull request model lalu deploy ulang. Jika file model rusak, layanan otomatis memakai baseline dan mencatat error di log.
+
+## 8. Memasang dokumen RAG
+
+1. DS menulis dokumen sesuai [panduan-dokumen-rag.md](panduan-dokumen-rag.md) dan mengirimnya lewat pull request ke `knowledge/byn/`.
+2. AI Engineer membuat indeks di folder baru dan menjalankan pertanyaan uji.
+3. Isi `RAG_EMBEDDING_API_KEY` dan `RAG_INDEX_PATH` di layanan, lalu jalankan ulang.
+
+Indeks tidak ikut ke image Docker. Di Render paket gratis, indeks perlu dibangun saat start atau disimpan di disk persisten. Selama itu belum ada, biarkan `RAG_INDEX_PATH` kosong dan chat berjalan tanpa RAG.
+
+## 9. Batasan yang perlu diketahui
+
+- **Prediksi masih demonstrasi.** Model dilatih dengan data simulasi (FMCG 2022–2024) dan belum divalidasi dengan transaksi BYN. Selama model belum terpasang, prediksi memakai baseline rata-rata.
+- **Model LLM gratis.** Kuotanya kecil, waktu respons 3 sampai 29 detik pada uji kami, dan nama modelnya bisa berubah. Uji ulang setelah mengganti model.
+- **Pertanyaan umum.** "Gimana kondisinya?" dijawab sebagai di luar cakupan oleh model yang diuji. Pertanyaan spesifik seperti "Stok Produk A berapa?" dijawab dengan benar.
+- **Stok negatif.** Chat menolak `stockDus` negatif dengan kode `12`. Pengiriman melebihi stok ditolak aplikasi, jadi kasus ini jarang terjadi.
+- **Teks ke provider.** Teks dokumen RAG dikirim ke provider embedding, dan `question` serta `context` dikirim ke provider LLM. Jangan memasukkan nama supplier, harga, atau data pelanggan.
+
+## 10. Istilah
+
+| Istilah | Arti |
+| --- | --- |
+| Dus | Satuan stok dan penjualan. |
+| Bon | Pembayaran tempo. Menurut kontrak v1.5, bon hanya untuk toko bertipe `agen`. |
+| `customerRef` | Kode toko (`TOKO-001`) yang dikirim ke layanan AI sebagai pengganti nama toko. |
+| Baseline | Prediksi cadangan dari rata-rata penjualan, dipakai saat model ML belum ada. |
+| RAG | Pencarian dokumen panduan untuk membantu menjawab pertanyaan prosedural. |
+| `modelLoaded` | Field health yang bernilai `true` jika model ML berhasil dimuat. |
