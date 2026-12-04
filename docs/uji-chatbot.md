@@ -2,7 +2,7 @@
 
 - Waktu uji: 3 Desember 2026.
 - Model: `nvidia/nemotron-3.5-super-vl:free` lewat OpenRouter (`LLM_PROVIDER=openai-compatible`).
-- Cara uji: FastAPI lokal dengan `TestClient`, `context` berisi data simulasi. Uji dari web Next.js belum dijalankan karena layar chatbot masih memakai `demoAnswer()`.
+- Cara uji: FastAPI lokal dengan `TestClient`, `context` berisi data simulasi. Uji dari web Next.js belum dijalankan. Layar chatbot di `stock-fs-app` sudah memanggil `/api/v1/chat` lewat `askChat`, tetapi layanan AI belum di-deploy dan `AI_SERVICE_URL` belum diisi di web.
 - Skenario panduan RAG belum diuji dengan LLM sungguhan karena embedding membutuhkan key Gemini.
 
 ## Skenario dasar
