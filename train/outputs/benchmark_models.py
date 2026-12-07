@@ -118,6 +118,12 @@ MODEL_REGISTRY: list[ModelSpec] = [
         adapter="pooled_ratio",
         artifacts={"model": MODELS_DIR / "model_pooled_huber.joblib"},
     ),
+    ModelSpec(
+        name="pooled_quantile",
+        label="Pooled Ratio QuantileRegressor (L1/P50)",
+        adapter="pooled_ratio",
+        artifacts={"model": MODELS_DIR / "model_pooled_quantile.joblib"},
+    ),
 ]
 
 
