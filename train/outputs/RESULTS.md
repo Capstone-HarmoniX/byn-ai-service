@@ -111,7 +111,7 @@ Evaluated over `192` SKU-origin pairs (`24` origins across `8` SKUs).
 
 ## 5. Artifact, Robustness Guards, and Inference Demo
 
-- **Saved model:** `train/outputs/model.joblib` (`PooledRatioForecaster`, trained on all `1,320` pooled rows from `2023-06-04` to `2024-12-29`).
+- **Saved model:** `train/models/model.joblib` (`PooledRatioForecaster`, trained on all `1,320` pooled rows from `2023-06-04` to `2024-12-29`).
 - **Feature list (17, SKU-free):** `['early_days', 'a0_r4', 'a1_r4', 'a3_r4', 'm_1', 'm_2', 'm_3', 'm_4', 'm_5', 'm_6', 'm_7', 'm_8', 'm_9', 'm_10', 'm_11', 'm_12', 'h2']`.
 - **Package versions:** `python 3.14.0`, `numpy 2.4.4`, `pandas 3.0.2`, `scikit-learn 1.9.1`, `joblib 1.6.0`, `matplotlib 3.11.2`.
 - **Guards verified in notebook:**

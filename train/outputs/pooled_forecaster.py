@@ -792,7 +792,11 @@ def predict(
 ) -> pd.DataFrame:
     """Top-level Step 5 inference function using a fitted or saved PooledRatioForecaster."""
     if forecaster is None:
-        resolved = Path(model_path) if model_path is not None else Path(__file__).with_name("model.joblib")
+        resolved = (
+            Path(model_path)
+            if model_path is not None
+            else Path(__file__).resolve().parents[1] / "models" / "model.joblib"
+        )
         forecaster = PooledRatioForecaster.load(resolved)
     return forecaster.predict(
         history=history,

@@ -9,3 +9,7 @@ __pycache__/
 
 # /train (delete klo mau dimasukkin ke repo)
 /train/datasets/FMCG_2022_2024.csv
+
+# graphify
+graphify-out/
+.graphifyignore
