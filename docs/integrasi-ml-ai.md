@@ -59,6 +59,37 @@ Rumus yang sama dipakai untuk model dan baseline:
 
 Model dilatih per minggu, sedangkan API menerima riwayat harian dan horizon dalam hari. Layanan menjumlahkan riwayat harian menjadi blok 7 hari, membentuk fitur (`lag_1` sampai `lag_4`, `roll4`, dan fitur kalender), memprediksi per minggu, lalu mengubah hasilnya ke `horizonDays`. Hasil prediksi saat ini bersifat demonstrasi, karena model dilatih dengan data simulasi.
 
+### Integrasi dashboard v2
+
+Backend Next.js memanggil `POST /api/v1/predict/stock/weekly` dengan `Content-Type: application/json` dan `X-API-Key: <AI_SERVICE_API_KEY>`. Route dashboard di Next.js tetap memakai Supabase JWT. Gunakan timeout 15 detik, mengikuti integrasi prediksi yang sudah ada.
+
+```json
+{
+  "historyWeekEnd": "2026-12-06",
+  "forecastWeekStart": "2026-12-14",
+  "horizonWeeks": 2,
+  "products": [
+    {
+      "productId": "cf881e49-93d1-4a7d-a150-4a8f9449a0a1",
+      "weeklyDemandDus": [28, 21, 14, 7]
+    }
+  ]
+}
+```
+
+- Backend menjumlahkan `order_items.qty_dus` per produk dari pesanan yang belum dibatalkan, berdasarkan `orders.order_date` dan minggu Senin–Minggu di Asia/Jakarta. Kirim empat minggu kalender yang sudah lengkap, dari yang terlama ke yang terbaru, termasuk 0 untuk minggu yang memang tanpa pesanan.
+- `historyWeekEnd` adalah Minggu terakhir yang lengkap. `forecastWeekStart` adalah Senin setelahnya atau satu minggu kemudian. `horizonWeeks` menerima 1 atau 2, dengan maksimal 50 UUID produk unik per request.
+- Model joblib menerima empat lag mingguan dan memprediksi satu minggu. Untuk minggu berikutnya, layanan memasukkan hasil prediksi sebelumnya sebagai lag. Jika ada satu minggu di antara riwayat dan awal horizon, prediksi untuk minggu tersebut dipakai sebagai lag dan tidak ikut dijumlahkan. Respons mengembalikan total dus sepanjang horizon, dibulatkan ke atas.
+
+Respons sukses memakai envelope `responseCode: "00"`. `data` memuat `modelName`, `modelVersion`, `forecastWeekStart`, `horizonWeeks`, dan `predictions[]` berisi `productId` dan `predictedDemandDus`.
+
+| Route dashboard | Cara memakai respons |
+| --- | --- |
+| `GET /api/v1/dashboard/stock/summary` | Gunakan horizon 1 mulai Senin depan. Jumlahkan hasil seluruh produk aktif untuk mengisi `predictedDemandNextWeekDus`. Bagi request menjadi batch bila jumlah produk melebihi 50. Jika hasilnya tidak lengkap atau produk aktif kosong, kirim `null`. |
+| `GET /api/v1/dashboard/stock/available-vs-prediction` | Kirim satu produk, dengan horizon 1 atau 2 mulai Senin depan. Gabungkan `predictedDemandDus` dengan `product_stock.stock_dus` dari DB. |
+
+Input mingguan tidak valid menghasilkan HTTP 400. Key yang tidak valid menghasilkan 401. Model tidak tersedia, metadata model dengan horizon selain 1 minggu, atau kegagalan inferensi menghasilkan 503 dengan kode `14`. Saat prediksi gagal atau timeout, backend dapat mengisi `predictedDemandDus: null` dan `predictionStatus: "unavailable"` sambil tetap mengembalikan stok aktual. Model final perlu dilatih dengan permintaan pesanan per minggu kalender dan diuji ulang dari notebook, terutama untuk horizon dua minggu yang memakai prediksi sebelumnya.
+
 ## 3. Alur AI Business Assistant
 
 ```mermaid
