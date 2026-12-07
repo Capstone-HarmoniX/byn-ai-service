@@ -130,6 +130,12 @@ MODEL_REGISTRY: list[ModelSpec] = [
         adapter="pooled_ratio",
         artifacts={"model": MODELS_DIR / "model_pooled_ridge.joblib"},
     ),
+    ModelSpec(
+        name="pooled_xgb_ratio",
+        label="Pooled Ratio Regularized XGBoost",
+        adapter="pooled_ratio",
+        artifacts={"model": MODELS_DIR / "model_pooled_xgboost.joblib"},
+    ),
 ]
 
 
