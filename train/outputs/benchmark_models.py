@@ -124,6 +124,12 @@ MODEL_REGISTRY: list[ModelSpec] = [
         adapter="pooled_ratio",
         artifacts={"model": MODELS_DIR / "model_pooled_quantile.joblib"},
     ),
+    ModelSpec(
+        name="pooled_ridge_log",
+        label="Pooled Log-Ratio Ridge",
+        adapter="pooled_ratio",
+        artifacts={"model": MODELS_DIR / "model_pooled_ridge.joblib"},
+    ),
 ]
 
 
