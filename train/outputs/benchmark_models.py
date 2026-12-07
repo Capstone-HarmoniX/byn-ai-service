@@ -341,12 +341,18 @@ def _build_pooled_ratio_matrix(
     if np.any(r4 <= pf.ZERO_HISTORY_EPS):
         raise ValueError(f"Zero/near-zero rolling mean detected in horizon {horizon} dataset.")
 
+    a0_r4 = a0.to_numpy(dtype=float) / r4
+    a1_r4 = a1.to_numpy(dtype=float) / r4
+    a3_r4 = a3.to_numpy(dtype=float) / r4
+    a2_r4 = 4.0 - a0_r4 - a1_r4 - a3_r4
+
     feat = pd.DataFrame(
         {
             "early_days": df["early_days"].to_numpy(dtype=float),
-            "a0_r4": a0.to_numpy(dtype=float) / r4,
-            "a1_r4": a1.to_numpy(dtype=float) / r4,
-            "a3_r4": a3.to_numpy(dtype=float) / r4,
+            "a0_r4": a0_r4,
+            "a1_r4": a1_r4,
+            "a2_r4": a2_r4,
+            "a3_r4": a3_r4,
             "h2": np.full(len(df), 1.0 if horizon == 2 else 0.0, dtype=float),
         }
     )
@@ -629,13 +635,24 @@ def _evaluate_model_run(spec: ModelSpec, ds: LoadedDataset) -> dict[str, Any]:
     }
 
 
-def _run_predict_api_smoke_test() -> tuple[pd.DataFrame, str] | tuple[None, str]:
+def _run_predict_api_smoke_test(
+    smoke_spec: ModelSpec | None = None,
+) -> tuple[pd.DataFrame, str] | tuple[None, str]:
     """Run end-to-end pooled_forecaster.predict() on 3 unseen SKUs from ae_daily.csv."""
     ae_daily_path = BENCHMARK_DIR / "ae_daily.csv"
     ae_w1_path = BENCHMARK_DIR / "ae_weekly_1minggu.csv"
-    model_path = MODELS_DIR / "model.joblib"
+    if (
+        smoke_spec is not None
+        and smoke_spec.adapter == "pooled_ratio"
+        and "model" in smoke_spec.artifacts
+    ):
+        model_path = smoke_spec.artifacts["model"]
+        model_desc = f"{smoke_spec.name} ({model_path.name})"
+    else:
+        model_path = MODELS_DIR / "model.joblib"
+        model_desc = model_path.name
     if not (ae_daily_path.exists() and ae_w1_path.exists() and model_path.exists()):
-        return None, "Skipped (ae_daily.csv or model.joblib not found)."
+        return None, f"Skipped (ae_daily.csv or {model_path.name} not found)."
 
     daily = pd.read_csv(ae_daily_path)
     w1 = pd.read_csv(ae_w1_path, parse_dates=["date"])
@@ -687,7 +704,7 @@ def _run_predict_api_smoke_test() -> tuple[pd.DataFrame, str] | tuple[None, str]
     pred_df["actual_dus"] = pd.Series(actuals, dtype="Int64")
     pred_df["abs_err"] = (pred_df["forecast_dus"] - pred_df["actual_dus"]).abs()
     note = (
-        f"Sample SKUs from ae_daily.csv (`last_known_week={origin_week}`): "
+        f"Model `{model_desc}` on sample SKUs from ae_daily.csv (`last_known_week={origin_week}`): "
         f"`{asli_sku}` (asli), `{bolong_sku}` (bolong/gap weeks), `{lebar_sku}` (high-volume level_lebar)."
     )
     return pred_df, note
@@ -708,17 +725,33 @@ def _df_to_markdown(df: pd.DataFrame) -> str:
 
 
 def _format_overall_table(results: list[dict[str, Any]], key: str) -> pd.DataFrame:
+    base_mae_pct = next(
+        (
+            r[key]["mae_pct"]
+            for r in results
+            if r["spec"].name == "pooled_ratio" and r[key] is not None
+        ),
+        None,
+    )
     rows = []
     for r in results:
         m = r[key]
         if m is None:
             continue
-        rows.append(
+        entry: dict[str, Any] = {
+            "Model": r["spec"].label,
+            "Rows": m["n_rows"],
+            "MAE (dus)": f"{m['mae_dus']:.2f}",
+            "MAE%": f"{m['mae_pct']:.2f}%",
+        }
+        if base_mae_pct is not None:
+            entry["Delta vs pooled_ratio"] = (
+                "baseline"
+                if r["spec"].name == "pooled_ratio"
+                else f"{m['mae_pct'] - base_mae_pct:+.2f} pp"
+            )
+        entry.update(
             {
-                "Model": r["spec"].label,
-                "Rows": m["n_rows"],
-                "MAE (dus)": f"{m['mae_dus']:.2f}",
-                "MAE%": f"{m['mae_pct']:.2f}%",
                 "RMSE": f"{m['rmse']:.2f}",
                 "Bias (dus)": f"{m['bias']:+.2f}",
                 "Weekly-Total MAE%": f"{m['total_mae_pct']:.2f}%",
@@ -726,6 +759,7 @@ def _format_overall_table(results: list[dict[str, Any]], key: str) -> pd.DataFra
                 "Raw < 0": m["n_neg_raw"],
             }
         )
+        rows.append(entry)
     return pd.DataFrame(rows)
 
 
@@ -941,6 +975,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Optional custom markdown output path (default: train/results/benchmark/BENCHMARK_RESULTS_<YYYY-MM-DD>.md).",
     )
     parser.add_argument(
+        "--smoke-model",
+        default="pooled_ratio",
+        help="MODEL_REGISTRY key (pooled_ratio adapter) used for the end-to-end predict() smoke test.",
+    )
+    parser.add_argument(
         "--no-write",
         action="store_true",
         help="Print benchmark results to stdout without writing the Markdown file.",
@@ -961,6 +1000,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError(f"Unknown model key(s) {missing}; available: {list(registry_map)}")
         selected_specs = [registry_map[m] for m in args.models]
 
+    if args.smoke_model not in registry_map:
+        raise ValueError(
+            f"Unknown --smoke-model {args.smoke_model!r}; available: {list(registry_map)}"
+        )
+    smoke_spec = registry_map[args.smoke_model]
+    if smoke_spec.adapter != "pooled_ratio":
+        raise ValueError(
+            f"--smoke-model {args.smoke_model!r} must use 'pooled_ratio' adapter, got {smoke_spec.adapter!r}."
+        )
+
     dataset_cache: dict[str, LoadedDataset] = {}
     results: list[dict[str, Any]] = []
     for spec in selected_specs:
@@ -979,7 +1028,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         results.append(_evaluate_model_run(spec, dataset_cache[ds_type]))
 
-    smoke_df, smoke_note = _run_predict_api_smoke_test()
+    smoke_df, smoke_note = _run_predict_api_smoke_test(smoke_spec)
 
     # Terminal summary output
     print(f"=== Benchmark Run ({run_ts.strftime('%Y-%m-%d %H:%M:%S')}) | dataset={args.dataset} ===")

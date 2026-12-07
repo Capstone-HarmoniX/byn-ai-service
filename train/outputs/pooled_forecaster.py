@@ -12,8 +12,9 @@ Implements Steps 0-5 of the combined horizon forecasting pipeline:
 from __future__ import annotations
 
 import platform
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 import joblib
 import numpy as np
@@ -35,6 +36,15 @@ RATIO_FEATURE_COLUMNS: list[str] = [
     "early_days",
     "a0_r4",
     "a1_r4",
+    "a3_r4",
+    *MONTH_COLUMNS,
+    "h2",
+]
+RATIO_FEATURE_COLUMNS_4LAG: list[str] = [
+    "early_days",
+    "a0_r4",
+    "a1_r4",
+    "a2_r4",
     "a3_r4",
     *MONTH_COLUMNS,
     "h2",
@@ -229,10 +239,14 @@ def make_features_variant_c(df: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def make_features_ratio(df: pd.DataFrame) -> pd.DataFrame:
-    """Variant (d): scale-free ratio features (17 cols, SKU-agnostic).
+def make_features_ratio(
+    df: pd.DataFrame,
+    feature_columns: Sequence[str] | None = None,
+) -> pd.DataFrame:
+    """Variant (d): scale-free ratio features (SKU-agnostic).
 
-    Columns: early_days, a0/r4, a1/r4, a3/r4, m_1..m_12, h2.
+    Supports 17-column RATIO_FEATURE_COLUMNS (default) and 18-column
+    RATIO_FEATURE_COLUMNS_4LAG (adds symmetric a2_r4 = 4 - a0_r4 - a1_r4 - a3_r4).
     """
     r4 = df["r4"].to_numpy(dtype=float)
     if np.any(r4 <= ZERO_HISTORY_EPS):
@@ -241,19 +255,25 @@ def make_features_ratio(df: pd.DataFrame) -> pd.DataFrame:
     # TODO(holiday_ramadan): add is_ramadan, days_to_lebaran, is_public_holiday flags.
     # TODO(open_days): add target-week open_days / 7 ratio when store calendar is tracked.
     # TODO(trend): add long-run linear/piecewise trend index once multi-year data exists.
+    a0_r4 = df["a0"].to_numpy(dtype=float) / r4
+    a1_r4 = df["a1"].to_numpy(dtype=float) / r4
+    a3_r4 = df["a3"].to_numpy(dtype=float) / r4
+    a2_r4 = 4.0 - a0_r4 - a1_r4 - a3_r4
     num = pd.DataFrame(
         {
             "early_days": df["early_days"].to_numpy(dtype=float),
-            "a0_r4": df["a0"].to_numpy(dtype=float) / r4,
-            "a1_r4": df["a1"].to_numpy(dtype=float) / r4,
-            "a3_r4": df["a3"].to_numpy(dtype=float) / r4,
+            "a0_r4": a0_r4,
+            "a1_r4": a1_r4,
+            "a2_r4": a2_r4,
+            "a3_r4": a3_r4,
         }
     )
     out = pd.concat(
         [num, make_month_dummies(df["month"]), df[["h2"]].astype(float).reset_index(drop=True)],
         axis=1,
     )
-    return out[RATIO_FEATURE_COLUMNS]
+    cols = list(RATIO_FEATURE_COLUMNS if feature_columns is None else feature_columns)
+    return out[cols]
 
 
 def fit_predict_variant(
@@ -447,6 +467,34 @@ def evaluate_walk_forward(
     return summary_df, block_df, per_sku_df
 
 
+def _compute_two_week_cover_metrics(dfp: pd.DataFrame, test_start_i: int) -> dict[str, Any]:
+    """Compute 2-week cover metrics on joined h=1 and h=2 predictions per (sku, origin_i)."""
+    h1 = dfp[(dfp["h"] == 1) & (dfp["i"] >= test_start_i)].set_index(["sku", "origin_i"])[
+        ["y", "pred"]
+    ]
+    h2 = dfp[(dfp["h"] == 2) & (dfp["i"] >= test_start_i + 1)].set_index(["sku", "origin_i"])[
+        ["y", "pred"]
+    ]
+    joined = h1.join(h2, lsuffix="_1", rsuffix="_2", how="inner")
+    y_sum = (joined["y_1"] + joined["y_2"]).to_numpy(dtype=float)
+    p_sum = (joined["pred_1"] + joined["pred_2"]).to_numpy(dtype=float)
+
+    per_sku_mae_dus = float(np.abs(p_sum - y_sum).mean())
+    per_sku_mae_pct = float(np.abs(p_sum - y_sum).sum() / y_sum.sum() * 100.0)
+    bias = float((p_sum - y_sum).mean())
+
+    tot = joined.assign(y_s=y_sum, p_s=p_sum).groupby("origin_i")[["y_s", "p_s"]].sum()
+    total_mae_pct = float(np.abs(tot["p_s"] - tot["y_s"]).sum() / tot["y_s"].sum() * 100.0)
+    return {
+        "n_sku_origins": len(joined),
+        "n_origins": int(tot.shape[0]),
+        "cover_mae_dus": per_sku_mae_dus,
+        "cover_mae_pct": per_sku_mae_pct,
+        "cover_bias": bias,
+        "total_cover_mae_pct": total_mae_pct,
+    }
+
+
 def evaluate_two_week_cover(
     tbl: pd.DataFrame,
     cut_date: str | pd.Timestamp = HOLDOUT_CUT_DATE,
@@ -462,60 +510,154 @@ def evaluate_two_week_cover(
     for v in variants:
         preds = fit_predict_variant(v, train_df, test_df)
         dfp = test_df.assign(pred=preds)
-        h1 = dfp[(dfp["h"] == 1) & (dfp["i"] >= test_start_i)].set_index(["sku", "origin_i"])[
-            ["y", "pred"]
-        ]
-        h2 = dfp[(dfp["h"] == 2) & (dfp["i"] >= test_start_i + 1)].set_index(["sku", "origin_i"])[
-            ["y", "pred"]
-        ]
-        joined = h1.join(h2, lsuffix="_1", rsuffix="_2", how="inner")
-        y_sum = (joined["y_1"] + joined["y_2"]).to_numpy(dtype=float)
-        p_sum = (joined["pred_1"] + joined["pred_2"]).to_numpy(dtype=float)
-
-        per_sku_mae_dus = float(np.abs(p_sum - y_sum).mean())
-        per_sku_mae_pct = float(np.abs(p_sum - y_sum).sum() / y_sum.sum() * 100.0)
-        bias = float((p_sum - y_sum).mean())
-
-        tot = joined.assign(y_s=y_sum, p_s=p_sum).groupby("origin_i")[["y_s", "p_s"]].sum()
-        total_mae_pct = float(np.abs(tot["p_s"] - tot["y_s"]).sum() / tot["y_s"].sum() * 100.0)
-
         rows.append(
             {
                 "variant": v,
                 "model": VARIANT_LABELS.get(v, v),
-                "n_sku_origins": int(len(joined)),
-                "n_origins": int(tot.shape[0]),
-                "cover_mae_dus": per_sku_mae_dus,
-                "cover_mae_pct": per_sku_mae_pct,
-                "cover_bias": bias,
-                "total_cover_mae_pct": total_mae_pct,
+                **_compute_two_week_cover_metrics(dfp, test_start_i),
             }
         )
     return pd.DataFrame(rows)
+
+
+def _fit_predict_ratio_estimator(
+    train_df: pd.DataFrame,
+    test_df: pd.DataFrame,
+    estimator_fn: Callable[[], Any],
+    feature_columns: Sequence[str],
+    round_output: bool = True,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Fit a ratio estimator on y / r4 and return (scored_preds, raw_preds)."""
+    X_tr = make_features_ratio(train_df, feature_columns=feature_columns)
+    X_te = make_features_ratio(test_df, feature_columns=feature_columns)
+    y_ratio = train_df["y"].to_numpy(dtype=float) / train_df["r4"].to_numpy(dtype=float)
+    model = estimator_fn().fit(X_tr, y_ratio)
+    raw_preds = np.maximum(
+        0.0, np.asarray(model.predict(X_te), dtype=float) * test_df["r4"].to_numpy(dtype=float)
+    )
+    preds = np.rint(raw_preds).astype(int) if round_output else raw_preds
+    return preds, raw_preds
+
+
+def evaluate_estimator(
+    tbl: pd.DataFrame,
+    estimator_fn: Callable[[], Any],
+    *,
+    feature_columns: Sequence[str] = RATIO_FEATURE_COLUMNS,
+    n_blocks: int = 4,
+    block_size: int = 8,
+    cut_date: str | pd.Timestamp = HOLDOUT_CUT_DATE,
+    round_output: bool = True,
+) -> dict[str, Any]:
+    """Evaluate any sklearn/XGB ratio estimator on WF-CV, holdout, and 2-week cover."""
+    cols = list(feature_columns)
+    n_weeks = int(tbl["i"].max()) + 1
+    starts = [n_weeks - (n_blocks - k) * block_size for k in range(n_blocks)]
+
+    block_rows: list[dict[str, Any]] = []
+    for block_idx, start_i in enumerate(starts, start=1):
+        end_i = start_i + block_size - 1
+        tr_f = tbl[tbl["i"] < start_i].copy()
+        va_f = tbl[(tbl["i"] >= start_i) & (tbl["i"] <= end_i)].copy()
+        date_from = str(va_f["date"].min().date())
+        date_to = str(va_f["date"].max().date())
+        preds, _ = _fit_predict_ratio_estimator(
+            tr_f, va_f, estimator_fn, cols, round_output=round_output
+        )
+        tmp = va_f.assign(pred=preds)
+        for h in (1, 2):
+            sub = tmp[tmp["h"] == h]
+            m = compute_metrics(sub, sub["pred"].to_numpy())
+            block_rows.append(
+                {
+                    "block": block_idx,
+                    "start_i": start_i,
+                    "end_i": end_i,
+                    "date_from": date_from,
+                    "date_to": date_to,
+                    "horizon": h,
+                    "train_rows": len(tr_f),
+                    **m,
+                }
+            )
+
+    wf_blocks = pd.DataFrame(block_rows)
+    wf_summary = (
+        wf_blocks.groupby("horizon", sort=True)[["mae_dus", "mae_pct", "bias", "total_mae_pct"]]
+        .mean()
+        .reset_index()
+    )
+
+    cut = pd.Timestamp(cut_date)
+    train_ho = tbl[tbl["date"] < cut].copy()
+    test_ho = tbl[tbl["date"] >= cut].copy()
+    ho_preds_arr, ho_raw_arr = _fit_predict_ratio_estimator(
+        train_ho, test_ho, estimator_fn, cols, round_output=round_output
+    )
+    holdout_preds = test_ho.assign(pred=ho_preds_arr, raw_pred=ho_raw_arr)
+    holdout_rows: list[dict[str, Any]] = []
+    for h in (1, 2):
+        sub = holdout_preds[holdout_preds["h"] == h]
+        m = compute_metrics(sub, sub["pred"].to_numpy())
+        holdout_rows.append(
+            {
+                "horizon": h,
+                "train_rows": len(train_ho),
+                "test_rows": len(test_ho),
+                **m,
+            }
+        )
+    holdout_summary = pd.DataFrame(holdout_rows)
+    holdout_per_sku = _per_sku_metrics(holdout_preds, "pred")
+    cover_summary = _compute_two_week_cover_metrics(holdout_preds, int(test_ho["i"].min()))
+
+    return {
+        "wf_summary": wf_summary,
+        "wf_blocks": wf_blocks,
+        "wf_combined_mae_pct": float(wf_summary["mae_pct"].mean()),
+        "holdout_summary": holdout_summary,
+        "holdout_per_sku": holdout_per_sku,
+        "holdout_preds": holdout_preds,
+        "cover_summary": cover_summary,
+    }
 
 
 # ---------------------------------------------------------------------------
 # Step 4 & Step 5: PooledRatioForecaster & predict() API
 # ---------------------------------------------------------------------------
 class PooledRatioForecaster:
-    """Single LinearRegression pooled over h in {1, 2} predicting demand / r4."""
+    """Single ratio regressor pooled over h in {1, 2} predicting demand / r4."""
 
-    def __init__(self, random_state: int = RANDOM_STATE) -> None:
+    def __init__(
+        self,
+        random_state: int = RANDOM_STATE,
+        *,
+        estimator_fn: Callable[[], Any] | None = None,
+        feature_columns: Sequence[str] | None = None,
+        model_name: str = "Pooled Ratio LinearRegression",
+        target_definition: str = "y / r4",
+    ) -> None:
         self.random_state = random_state
-        self.model_: LinearRegression | None = None
-        self.feature_columns_: list[str] = list(RATIO_FEATURE_COLUMNS)
+        self._estimator_fn = estimator_fn
+        self.model_: Any = None
+        self.feature_columns_: list[str] = list(
+            RATIO_FEATURE_COLUMNS if feature_columns is None else feature_columns
+        )
+        self.model_name_: str = model_name
+        self.target_definition_: str = target_definition
         self.trained_rows_: int = 0
         self.trained_from_: str | None = None
         self.trained_to_: str | None = None
 
-    def fit(self, training_table: pd.DataFrame) -> "PooledRatioForecaster":
-        """Fit LinearRegression on pooled ratio features and target y / r4."""
+    def fit(self, training_table: pd.DataFrame) -> PooledRatioForecaster:
+        """Fit ratio estimator on pooled ratio features and target y / r4."""
         if training_table.empty:
             raise ValueError("training_table is empty.")
-        X = make_features_ratio(training_table)[self.feature_columns_]
+        X = make_features_ratio(training_table, feature_columns=self.feature_columns_)
         y_ratio = training_table["y"].to_numpy(dtype=float) / training_table["r4"].to_numpy(dtype=float)
-        self.model_ = LinearRegression().fit(X, y_ratio)
-        self.trained_rows_ = int(len(training_table))
+        estimator = self._estimator_fn() if self._estimator_fn is not None else LinearRegression()
+        self.model_ = estimator.fit(X, y_ratio)
+        self.trained_rows_ = len(training_table)
         self.trained_from_ = str(pd.to_datetime(training_table["date"]).min().date())
         self.trained_to_ = str(pd.to_datetime(training_table["date"]).max().date())
         return self
@@ -571,7 +713,7 @@ class PooledRatioForecaster:
                 }
             ]
         )
-        X = make_features_ratio(feat_input)[self.feature_columns_]
+        X = make_features_ratio(feat_input, feature_columns=self.feature_columns_)
         pred_ratio = float(self.model_.predict(X)[0])
         forecast_dus = max(0, int(round(pred_ratio * r4)))
         return {
@@ -734,9 +876,9 @@ class PooledRatioForecaster:
         artifact: dict[str, Any] = {
             "model": self.model_,
             "feature_columns": list(self.feature_columns_),
-            "model_name": "Pooled Ratio LinearRegression",
+            "model_name": self.model_name_,
             "horizons": [1, 2],
-            "target_definition": "y / r4",
+            "target_definition": self.target_definition_,
             "min_history_weeks": MIN_HISTORY_WEEKS,
             "zero_history_eps": ZERO_HISTORY_EPS,
             "cap_weekly_total": CAP_WEEKLY_TOTAL,
@@ -766,12 +908,16 @@ class PooledRatioForecaster:
         return out_path
 
     @classmethod
-    def load(cls, path: str | Path) -> "PooledRatioForecaster":
+    def load(cls, path: str | Path) -> PooledRatioForecaster:
         """Load model artifact saved by save()."""
         artifact = joblib.load(path)
-        obj = cls(random_state=int(artifact.get("random_state", RANDOM_STATE)))
+        obj = cls(
+            random_state=int(artifact.get("random_state", RANDOM_STATE)),
+            feature_columns=list(artifact["feature_columns"]),
+            model_name=str(artifact.get("model_name", "Pooled Ratio LinearRegression")),
+            target_definition=str(artifact.get("target_definition", "y / r4")),
+        )
         obj.model_ = artifact["model"]
-        obj.feature_columns_ = list(artifact["feature_columns"])
         obj.trained_rows_ = int(artifact.get("trained_rows", 0))
         obj.trained_from_ = artifact.get("trained_from")
         obj.trained_to_ = artifact.get("trained_to")
