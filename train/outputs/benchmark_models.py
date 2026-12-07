@@ -112,6 +112,12 @@ MODEL_REGISTRY: list[ModelSpec] = [
         label="Naive Baseline (roll4)",
         adapter="naive_r4",
     ),
+    ModelSpec(
+        name="pooled_huber",
+        label="Pooled Ratio HuberRegressor",
+        adapter="pooled_ratio",
+        artifacts={"model": MODELS_DIR / "model_pooled_huber.joblib"},
+    ),
 ]
 
 
