@@ -61,7 +61,7 @@ Model dilatih per minggu, sedangkan API menerima riwayat harian dan horizon dala
 
 ### Integrasi dashboard v2
 
-Backend Next.js memanggil `POST /api/v1/predict/stock/weekly` dengan `Content-Type: application/json` dan `X-API-Key: <AI_SERVICE_API_KEY>`. Route dashboard di Next.js tetap memakai Supabase JWT. Gunakan timeout 15 detik, mengikuti integrasi prediksi yang sudah ada.
+Panggilan antarlayanan ke `POST /api/v1/predict/stock/weekly` memakai `Content-Type: application/json` dan `X-API-Key: <AI_SERVICE_API_KEY>`. Gunakan timeout 15 detik, mengikuti integrasi prediksi yang sudah ada. Route `GET` dashboard tersedia sebagai [template FastAPI](#template-endpoint-dashboard-v2) dan memakai Supabase JWT.
 
 ```json
 {
@@ -89,6 +89,25 @@ Respons sukses memakai envelope `responseCode: "00"`. `data` memuat `modelName`,
 | `GET /api/v1/dashboard/stock/available-vs-prediction` | Kirim satu produk, dengan horizon 1 atau 2 mulai Senin depan. Gabungkan `predictedDemandDus` dengan `product_stock.stock_dus` dari DB. |
 
 Input mingguan tidak valid menghasilkan HTTP 400. Key yang tidak valid menghasilkan 401. Model tidak tersedia, metadata model dengan horizon selain 1 minggu, atau kegagalan inferensi menghasilkan 503 dengan kode `14`. Saat prediksi gagal atau timeout, backend dapat mengisi `predictedDemandDus: null` dan `predictionStatus: "unavailable"` sambil tetap mengembalikan stok aktual. Model final perlu dilatih dengan permintaan pesanan per minggu kalender dan diuji ulang dari notebook, terutama untuk horizon dua minggu yang memakai prediksi sebelumnya.
+
+### Template endpoint dashboard v2
+
+Kedelapan route `GET` terdaftar di `/docs` dan `/openapi.json` FastAPI. Semua path berikut memakai prefix `/api/v1/dashboard`.
+
+| Path | Query |
+| --- | --- |
+| `/stock/summary` | Minggu berjalan di Asia/Jakarta |
+| `/stock/product-ranking` | `period=week\|month\|quarter\|year`, `sort=asc\|desc`, `limit` opsional (default 5, maksimum 100) |
+| `/stock/available-vs-prediction` | `productId` UUID, `horizonWeeks=1\|2` |
+| `/stock/monthly-demand-heatmap` | `productId` UUID, `year` |
+| `/finance/summary` | Minggu berjalan di Asia/Jakarta |
+| `/finance/sales-trend` | `startDate`, `endDate`, `storeType=agen\|toko` |
+| `/finance/payment-methods` | `startDate`, `endDate`, `storeType=agen\|toko`, `groupBy=month\|week` (default `month`) |
+| `/finance/receivables/aging` | `asOfDate` opsional (default hari ini), `ageBuckets` opsional (default `0-7,8-30,31-60,61+`) |
+
+Isi `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY` untuk verifikasi `Authorization: Bearer <Supabase JWT>` melalui Supabase Auth. Tanggal query memakai `YYYY-MM-DD` dengan batas akhir inklusif. Rentang `ageBuckets` dimulai dari 0, berurutan tanpa celah atau tumpang tindih, dan diakhiri rentang terbuka seperti `61+`. Usia piutang memakai tanggal `payments.created_at` di Asia/Jakarta.
+
+Template mengembalikan HTTP 501 (`NOT_IMPLEMENTED`) untuk request valid sampai sumber data dipasang. Integrasi data memasang `app.state.dashboard_source_factory`, sebuah callable yang menerima UUID pengguna terverifikasi, memeriksa hak akses dashboard, dan mengembalikan implementasi [`DashboardDataSource`](../app/dashboard_models.py). Handler sudah mengisi metadata tanggal, urutan ranking, serta nilai nol untuk bulan dan kelompok umur yang kosong setelah sumber data merespons. Query dan perhitungan bisnis tetap di sumber data, termasuk keputusan ambang restock, pengecualian transaksi yang dibatalkan, dan panggilan forecasting.
 
 ## 3. Alur AI Business Assistant
 
