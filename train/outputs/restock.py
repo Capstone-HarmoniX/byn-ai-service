@@ -1,8 +1,9 @@
 """Deterministic restock recommendation calculations from forecast outputs.
 
-Joins demand forecasts from ``pooled_forecaster.predict()`` against current
-on-hand warehouse stock to produce per-SKU restock quantities, safety buffers,
-days of cover, actionable statuses, and a ``TOTAL`` summary row.
+Aligns with BYN's 2-week hold-or-top-up policy: compare current on-hand stock
+against expected 2-week demand (``horizon="1+2"``) without relying on a static
+``min_stock`` floor by default — hold shipment (``HOLD``) when stock covers 2
+weeks, top up just enough (``REORDER`` / ``STOCKOUT_RISK``) when short.
 """
 
 from __future__ import annotations
@@ -28,14 +29,12 @@ RESTOCK_COLUMNS: list[str] = [
     "restock_status",
 ]
 
-VALID_BUFFER_POLICIES: tuple[str, ...] = ("min_stock", "none", "calibrated", "max")
+VALID_BUFFER_POLICIES: tuple[str, ...] = ("none", "min_stock", "calibrated", "max")
 
 _REQUIRED_FORECAST_COLUMNS: frozenset[str] = frozenset(
     {"sku", "target_week", "horizon", "forecast_dus", "status"}
 )
-_COMPUTABLE_STATUSES: frozenset[str] = frozenset(
-    {"STOCKOUT_RISK", "REORDER", "SUFFICIENT"}
-)
+_COMPUTABLE_STATUSES: frozenset[str] = frozenset({"STOCKOUT_RISK", "REORDER", "HOLD"})
 
 
 def _is_missing(value: Any) -> bool:
@@ -87,17 +86,17 @@ def _validate_sku(value: Any, field_name: str = "sku") -> str:
     return stripped
 
 
-def _normalize_target_horizon(target_horizon: Any) -> Literal["auto", 1, "1+2"]:
+def _normalize_target_horizon(target_horizon: Any) -> Literal["1+2", 1, "auto"]:
     """Validate and normalize target_horizon without treating bool True as 1."""
     if not isinstance(target_horizon, (bool, np.bool_)):
-        if target_horizon == "auto":
-            return "auto"
         if target_horizon == "1+2":
             return "1+2"
+        if target_horizon == "auto":
+            return "auto"
         if isinstance(target_horizon, (int, np.integer)) and int(target_horizon) == 1:
             return 1
     raise ValueError(
-        f"target_horizon must be 'auto', 1, or '1+2', got {target_horizon!r}."
+        f"target_horizon must be '1+2', 1, or 'auto', got {target_horizon!r}."
     )
 
 
@@ -105,7 +104,7 @@ def _validate_parameters(
     buffer_policy: Any,
     safety_pct: Any,
     target_horizon: Any,
-) -> tuple[str, float, Literal["auto", 1, "1+2"]]:
+) -> tuple[str, float, Literal["1+2", 1, "auto"]]:
     """Validate public configuration parameters for ``compute_restock``."""
     if not isinstance(buffer_policy, str) or buffer_policy not in VALID_BUFFER_POLICIES:
         raise ValueError(
@@ -250,9 +249,9 @@ def _normalize_horizon(value: Any) -> int | str | None:
 
 def _select_forecast_rows(
     forecast_df: pd.DataFrame,
-    target_horizon: Literal["auto", 1, "1+2"],
-) -> tuple[pd.DataFrame, int | str, int, str | None]:
-    """Select non-TOTAL SKU rows and matching upstream TOTAL status for target_horizon."""
+    target_horizon: Literal["1+2", 1, "auto"],
+) -> tuple[pd.DataFrame, int | str, int, str | None, dict[str, int | None]]:
+    """Select non-TOTAL SKU rows, TOTAL status, and Week-1 baselines for 2w cover."""
     if not isinstance(forecast_df, pd.DataFrame) or forecast_df.columns.has_duplicates:
         raise ValueError(
             "forecast_df must be a pandas DataFrame with unique column names."
@@ -294,6 +293,11 @@ def _select_forecast_rows(
         idx for idx in non_total_indices if norm_horizons[idx] == selected_horizon
     ]
     if not selected_indices:
+        if selected_horizon == "1+2":
+            raise ValueError(
+                "No selectable non-TOTAL forecast rows for target_horizon='1+2'. "
+                "Pass a cover_weeks=2 forecast or explicitly set target_horizon=1."
+            )
         raise ValueError(
             f"No selectable non-TOTAL forecast rows for target_horizon={selected_horizon!r}."
         )
@@ -344,7 +348,32 @@ def _select_forecast_rows(
             upstream_total_status = str(statuses[idx])
             break
 
-    return selected_df, selected_horizon, cover_days, upstream_total_status
+    week1_forecasts: dict[str, int | None] = {}
+    if selected_horizon == "1+2":
+        raw_forecasts = forecast_df["forecast_dus"].tolist()
+        for idx in non_total_indices:
+            if norm_horizons[idx] != 1:
+                continue
+            sku = clean_skus[idx]
+            if sku in week1_forecasts:
+                raise ValueError(
+                    f"Duplicate SKU {sku!r} in horizon=1 rows while evaluating "
+                    "target_horizon='1+2'."
+                )
+            raw_val = raw_forecasts[idx]
+            week1_forecasts[sku] = (
+                None
+                if _is_missing(raw_val)
+                else _validate_non_negative_int(raw_val, "forecast_dus")
+            )
+
+    return (
+        selected_df,
+        selected_horizon,
+        cover_days,
+        upstream_total_status,
+        week1_forecasts,
+    )
 
 
 def _compute_buffer(
@@ -385,6 +414,7 @@ def _build_sku_row(
     cover_days: int,
     buffer_policy: str,
     safety_pct: float,
+    week1_forecast_dus: int | None = None,
 ) -> dict[str, Any]:
     """Build one per-SKU restock output record."""
     if _is_missing(raw_target_week):
@@ -415,6 +445,16 @@ def _build_sku_row(
         }
 
     forecast_dus = _validate_non_negative_int(raw_forecast_dus, "forecast_dus")
+    if (
+        selected_horizon == "1+2"
+        and week1_forecast_dus is not None
+        and week1_forecast_dus > forecast_dus
+    ):
+        raise ValueError(
+            f"horizon=1 forecast ({week1_forecast_dus}) exceeds horizon='1+2' "
+            f"forecast ({forecast_dus}) for SKU {sku!r}."
+        )
+
     if stock_dus is None:
         return {
             "sku": sku,
@@ -435,12 +475,20 @@ def _build_sku_row(
     days_of_cover: float | Any = (
         round(stock_dus * cover_days / forecast_dus, 1) if forecast_dus > 0 else pd.NA
     )
-    if ending_stock < 0:
+    if selected_horizon == 1:
+        below_week1 = stock_dus < forecast_dus
+    elif week1_forecast_dus is not None:
+        below_week1 = stock_dus < week1_forecast_dus
+    else:
+        # Without companion horizon=1 rows, flag STOCKOUT_RISK only under <7 days (<50% of 2w demand).
+        below_week1 = stock_dus * 2 < forecast_dus
+
+    if below_week1:
         restock_status = "STOCKOUT_RISK"
     elif ending_stock < buffer_dus:
         restock_status = "REORDER"
     else:
-        restock_status = "SUFFICIENT"
+        restock_status = "HOLD"
 
     return {
         "sku": sku,
@@ -507,15 +555,16 @@ def compute_restock(
     forecast_df: pd.DataFrame,
     stock: pd.DataFrame | Sequence[Mapping[str, Any]] | Mapping[str, int],
     *,
-    buffer_policy: Literal["min_stock", "none", "calibrated", "max"] = "min_stock",
+    buffer_policy: Literal["none", "min_stock", "calibrated", "max"] = "none",
     safety_pct: float = 0.10,
-    target_horizon: Literal["auto", 1, "1+2"] = "auto",
+    target_horizon: Literal["1+2", 1, "auto"] = "1+2",
 ) -> pd.DataFrame:
     """Compute per-SKU restock recommendations and a TOTAL summary row.
 
-    Joins selected forecast rows (``"1+2"`` preferred over ``1`` under ``"auto"``)
-    with normalized on-hand stock quantities, applies the requested safety buffer
-    policy, and returns a DataFrame with columns ``RESTOCK_COLUMNS``.
+    Defaults to BYN's 2-week hold-or-top-up policy (``target_horizon="1+2"``,
+    ``buffer_policy="none"``): ``HOLD`` when stock covers 2 weeks, ``REORDER``
+    when stock survives Week +1 but falls short of 2 weeks, and
+    ``STOCKOUT_RISK`` when stock falls below Week +1 demand.
     """
     validated_policy, validated_safety, validated_horizon = _validate_parameters(
         buffer_policy=buffer_policy,
@@ -523,9 +572,13 @@ def compute_restock(
         target_horizon=target_horizon,
     )
     stock_map = _normalize_stock(stock)
-    selected_rows, selected_horizon, cover_days, upstream_total_status = (
-        _select_forecast_rows(forecast_df, validated_horizon)
-    )
+    (
+        selected_rows,
+        selected_horizon,
+        cover_days,
+        upstream_total_status,
+        week1_forecasts,
+    ) = _select_forecast_rows(forecast_df, validated_horizon)
 
     sku_rows = [
         _build_sku_row(
@@ -538,6 +591,7 @@ def compute_restock(
             cover_days=cover_days,
             buffer_policy=validated_policy,
             safety_pct=validated_safety,
+            week1_forecast_dus=week1_forecasts.get(sku),
         )
         for sku, raw_target_week, raw_forecast_dus, raw_status in zip(
             selected_rows["sku"].tolist(),
