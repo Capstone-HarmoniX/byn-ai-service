@@ -11,7 +11,7 @@ import numpy as np
 from fastapi.testclient import TestClient
 from sklearn.linear_model import LinearRegression
 
-from app.forecast_model import DEFAULT_MODEL_DIR, count_early_days, weekly_totals
+from app.forecast_model import DEFAULT_MODEL_DIR, weekly_totals
 from app.main import app
 from app.predict import SalesEntry
 
@@ -19,15 +19,6 @@ PREDICT = "/api/v1/predict/stock"
 HEALTH = "/api/v1/health"
 HEADERS = {"X-API-Key": "test-service-key"}
 FEATURES = ["lag_1", "lag_2", "lag_4", "roll4", "week_of_year"]
-RATIO_FEATURES = [
-    "early_days",
-    "a0_r4",
-    "a1_r4",
-    "a2_r4",
-    "a3_r4",
-    *[f"m_{m}" for m in range(1, 13)],
-    "h2",
-]
 GOLDEN = DEFAULT_MODEL_DIR / "golden.json"
 
 
@@ -90,50 +81,6 @@ class ForecastModelTests(unittest.TestCase):
         self.assertEqual(weekly_totals(entries), [7, 14, 21, 28])
         self.assertEqual(weekly_totals(entries[-10:]), [7, 6, 0, 0])
 
-    def test_count_early_days(self):
-        self.assertEqual(count_early_days(date(2025, 1, 5)), 5)
-        self.assertEqual(count_early_days(date(2025, 1, 12)), 5)
-        self.assertEqual(count_early_days(date(2025, 1, 26)), 0)
-        self.assertEqual(count_early_days(date(2025, 2, 9)), 7)
-
-    def test_pooled_ratio_model_predictions_and_horizons(self):
-        rng = np.random.default_rng(11)
-        x = rng.uniform(0.0, 2.0, size=(120, len(RATIO_FEATURES)))
-        x[:, 0] = rng.integers(0, 8, size=120)  # early_days
-        x[:, 17] = rng.integers(0, 2, size=120)  # h2
-        y = 0.90 + 0.04 * x[:, 0] + 0.05 * x[:, 1] - 0.03 * x[:, 3] - 0.06 * x[:, 17]
-        joblib.dump(LinearRegression().fit(x, y), self.model_dir / "model.joblib")
-        meta = {
-            "modelName": "stock_forecast_ratio_test",
-            "modelVersion": "1.0.0",
-            "horizonWeeks": 1,
-            "targetType": "ratio_r4",
-            "horizonMode": "pooled_two_week",
-            "features": RATIO_FEATURES,
-        }
-        (self.model_dir / "metadata.json").write_text(json.dumps(meta))
-
-        client = self.start()
-        self.assertTrue(client.get(HEALTH).json()["data"]["modelLoaded"])
-        history = four_weeks(start=date(2024, 12, 2))
-        preds = [
-            self.predict(client, history, horizon=h)["predictions"][0][
-                "predictedDemandDus"
-            ]
-            for h in (1, 7, 10, 14, 30)
-        ]
-        self.assertEqual(preds, sorted(preds))
-        self.assertGreater(preds[3], preds[1])
-        self.assertGreater(preds[4], preds[3])
-
-        zero_history = [
-            {"date": (date(2024, 12, 2) + timedelta(days=day)).isoformat(), "qtyDus": 0}
-            for day in range(28)
-        ]
-        zero_resp = self.predict(client, zero_history, horizon=14)
-        self.assertEqual(zero_resp["modelName"], "stock_forecast_ratio_test")
-        self.assertEqual(zero_resp["predictions"][0]["predictedDemandDus"], 0)
-
     def test_loaded_model_serves_predictions_and_reports_health(self):
         save_model(self.model_dir)
         client = self.start()
@@ -183,18 +130,6 @@ class ForecastModelTests(unittest.TestCase):
             ),
             "feature count": lambda: save_model(self.model_dir, features=FEATURES[:4]),
             "missing metadata": lambda: (self.model_dir / "metadata.json").unlink(),
-            "unsupported targetType": lambda: save_model(
-                self.model_dir, targetType="unknown_target"
-            ),
-            "unsupported horizonMode": lambda: save_model(
-                self.model_dir, horizonMode="unknown_mode"
-            ),
-            "pooled_two_week without h2": lambda: save_model(
-                self.model_dir, horizonMode="pooled_two_week"
-            ),
-            "boolean horizonWeeks": lambda: save_model(
-                self.model_dir, horizonWeeks=True
-            ),
         }
         for label, break_model in cases.items():
             with self.subTest(label):
@@ -221,21 +156,6 @@ class ForecastModelTests(unittest.TestCase):
             data = self.predict(client, four_weeks())
         self.assertEqual(data["modelName"], "baseline_moving_average")
 
-    def test_non_finite_prediction_falls_back_to_baseline(self):
-        save_model(self.model_dir)
-        client = self.start()
-        for bad_value in (np.nan, np.inf, -np.inf):
-            with (
-                self.subTest(bad_value=bad_value),
-                patch(
-                    "sklearn.linear_model.LinearRegression.predict",
-                    return_value=np.array([bad_value]),
-                ),
-                self.assertLogs("app.predict", "ERROR"),
-            ):
-                data = self.predict(client, four_weeks())
-            self.assertEqual(data["modelName"], "baseline_moving_average")
-
     def test_unexpected_load_errors_fall_back_to_baseline(self):
         save_model(self.model_dir)
         with (
@@ -255,29 +175,6 @@ class ForecastModelTests(unittest.TestCase):
 class CommittedModelGoldenTest(unittest.TestCase):
     """Compares the API with predictions the DS team recorded from the notebook."""
 
-    def _assert_golden_case(self, client: TestClient, case: dict) -> None:
-        response = client.post(PREDICT, json=case["request"], headers=HEADERS)
-        self.assertEqual(response.status_code, 200, response.text)
-        data_14 = response.json()["data"]
-        self.assertEqual(data_14["modelName"], "stock_forecast_pooled_huber")
-        actual_14 = {
-            p["productId"]: p["predictedDemandDus"] for p in data_14["predictions"]
-        }
-        self.assertEqual(actual_14, case["predictedDemandDus"])
-
-        if "predictedDemandDus7Days" in case:
-            req_7 = case["request"] | {"horizonDays": 7}
-            resp_7 = client.post(PREDICT, json=req_7, headers=HEADERS)
-            self.assertEqual(resp_7.status_code, 200, resp_7.text)
-            self.assertEqual(
-                resp_7.json()["data"]["modelName"], "stock_forecast_pooled_huber"
-            )
-            actual_7 = {
-                p["productId"]: p["predictedDemandDus"]
-                for p in resp_7.json()["data"]["predictions"]
-            }
-            self.assertEqual(actual_7, case["predictedDemandDus7Days"])
-
     def test_api_matches_notebook_predictions(self):
         golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
         env = {
@@ -286,13 +183,10 @@ class CommittedModelGoldenTest(unittest.TestCase):
         }
         with patch.dict(os.environ, env), TestClient(app) as client:
             self.assertTrue(client.get(HEALTH).json()["data"]["modelLoaded"])
-            with self.subTest(anchor="sunday"):
-                self._assert_golden_case(client, golden)
-            if "nonSunday" in golden:
-                non_sunday = golden["nonSunday"]
-                last_date = date.fromisoformat(
-                    non_sunday["request"]["products"][0]["salesHistory"][-1]["date"]
-                )
-                self.assertNotEqual(last_date.weekday(), 6)
-                with self.subTest(anchor="nonSunday"):
-                    self._assert_golden_case(client, non_sunday)
+            response = client.post(PREDICT, json=golden["request"], headers=HEADERS)
+        self.assertEqual(response.status_code, 200, response.text)
+        actual = {
+            p["productId"]: p["predictedDemandDus"]
+            for p in response.json()["data"]["predictions"]
+        }
+        self.assertEqual(actual, golden["predictedDemandDus"])

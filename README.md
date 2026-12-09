@@ -27,7 +27,7 @@ Tim A26-CS018, Asah 2026. API mengikuti bagian 4.1 sampai 4.3 dari API Contract 
 | --- | --- | --- |
 | Health check | `GET /api/v1/health` | Berjalan |
 | AI Business Assistant | `POST /api/v1/chat` | Berjalan dengan LLM sungguhan (Gemini atau provider OpenAI-compatible seperti OpenRouter). Jawaban cadangan saat LLM gagal tersedia. |
-| Prediksi kebutuhan stok | `POST /api/v1/predict/stock` | Berjalan dengan model **`stock_forecast_pooled_huber`** v1.0.0 (`modelLoaded: true`) saat rentang tanggal riwayat (`covers_weeks`) setiap produk minimal 28 hari kalender; jika salah satu produk di request memiliki rentang < 28 hari atau model gagal dimuat/memprediksi, seluruh produk dalam request memakai **baseline** 28 hari (masih dilatih pada data simulasi FMCG). |
+| Prediksi kebutuhan stok | `POST /api/v1/predict/stock` | Berjalan dengan **baseline** rata-rata penjualan 28 hari. Model ML dari tim Data Science belum dipasang (`modelLoaded: false`). |
 | RAG dokumen panduan | bagian dari `/api/v1/chat` | Kode siap. Baru ada dokumen contoh di `knowledge/demo/`. Dokumen BYN menunggu tim Data Science. |
 
 Hasil uji dengan LLM sungguhan ada di [docs/uji-chatbot.md](docs/uji-chatbot.md).
@@ -249,7 +249,7 @@ Rumus dari kontrak:
 | Kondisi | Yang dipakai | `modelName` |
 | --- | --- | --- |
 | Belum ada `model.joblib`, file gagal dimuat, atau gagal saat memprediksi | Baseline: rata-rata dus per hari kalender dalam 28 hari terakhir × `horizonDays`, dibulatkan ke atas | `baseline_moving_average` |
-| Model termuat dan rentang tanggal riwayat setiap produk minimal 28 hari kalender | Model dari tim DS dengan fitur mingguan | dari `metadata.json` |
+| Model termuat dan riwayat setiap produk minimal 28 hari | Model dari tim DS dengan fitur mingguan | dari `metadata.json` |
 
 `modelLoaded` di health bernilai `true` hanya jika model berhasil dimuat. Kontrak request dan respons tidak berubah saat model diganti, jadi backend Next.js tidak perlu diubah. Format file, fitur, dan tes golden ada di [models/stock_forecast/README.md](models/stock_forecast/README.md).
 
