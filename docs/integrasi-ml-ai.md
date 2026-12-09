@@ -59,6 +59,56 @@ Rumus yang sama dipakai untuk model dan baseline:
 
 Model dilatih per minggu, sedangkan API menerima riwayat harian dan horizon dalam hari. Layanan menjumlahkan riwayat harian menjadi blok 7 hari, membentuk fitur (`lag_1` sampai `lag_4`, `roll4`, dan fitur kalender), memprediksi per minggu, lalu mengubah hasilnya ke `horizonDays`. Hasil prediksi saat ini bersifat demonstrasi, karena model dilatih dengan data simulasi.
 
+### Integrasi dashboard v2
+
+Panggilan antarlayanan ke `POST /api/v1/predict/stock/weekly` memakai `Content-Type: application/json` dan `X-API-Key: <AI_SERVICE_API_KEY>`. Gunakan timeout 15 detik, mengikuti integrasi prediksi yang sudah ada. Route `GET` dashboard tersedia sebagai [template FastAPI](#template-endpoint-dashboard-v2) dan memakai Supabase JWT.
+
+```json
+{
+  "historyWeekEnd": "2026-12-06",
+  "forecastWeekStart": "2026-12-14",
+  "horizonWeeks": 2,
+  "products": [
+    {
+      "productId": "cf881e49-93d1-4a7d-a150-4a8f9449a0a1",
+      "weeklyDemandDus": [28, 21, 14, 7]
+    }
+  ]
+}
+```
+
+- Backend menjumlahkan `order_items.qty_dus` per produk dari pesanan yang belum dibatalkan, berdasarkan `orders.order_date` dan minggu Senin–Minggu di Asia/Jakarta. Kirim empat minggu kalender yang sudah lengkap, dari yang terlama ke yang terbaru, termasuk 0 untuk minggu yang memang tanpa pesanan.
+- `historyWeekEnd` adalah Minggu terakhir yang lengkap. `forecastWeekStart` adalah Senin setelahnya atau satu minggu kemudian. `horizonWeeks` menerima 1 atau 2, dengan maksimal 50 UUID produk unik per request.
+- Model joblib menerima empat lag mingguan dan memprediksi satu minggu. Untuk minggu berikutnya, layanan memasukkan hasil prediksi sebelumnya sebagai lag. Jika ada satu minggu di antara riwayat dan awal horizon, prediksi untuk minggu tersebut dipakai sebagai lag dan tidak ikut dijumlahkan. Respons mengembalikan total dus sepanjang horizon, dibulatkan ke atas.
+
+Respons sukses memakai envelope `responseCode: "00"`. `data` memuat `modelName`, `modelVersion`, `forecastWeekStart`, `horizonWeeks`, dan `predictions[]` berisi `productId` dan `predictedDemandDus`.
+
+| Route dashboard | Cara memakai respons |
+| --- | --- |
+| `GET /api/v1/dashboard/stock/summary` | Gunakan horizon 1 mulai Senin depan. Jumlahkan hasil seluruh produk aktif untuk mengisi `predictedDemandNextWeekDus`. Bagi request menjadi batch bila jumlah produk melebihi 50. Jika hasilnya tidak lengkap atau produk aktif kosong, kirim `null`. |
+| `GET /api/v1/dashboard/stock/available-vs-prediction` | Kirim satu produk, dengan horizon 1 atau 2 mulai Senin depan. Gabungkan `predictedDemandDus` dengan `product_stock.stock_dus` dari DB. |
+
+Input mingguan tidak valid menghasilkan HTTP 400. Key yang tidak valid menghasilkan 401. Model tidak tersedia, metadata model dengan horizon selain 1 minggu, atau kegagalan inferensi menghasilkan 503 dengan kode `14`. Saat prediksi gagal atau timeout, backend dapat mengisi `predictedDemandDus: null` dan `predictionStatus: "unavailable"` sambil tetap mengembalikan stok aktual. Model final perlu dilatih dengan permintaan pesanan per minggu kalender dan diuji ulang dari notebook, terutama untuk horizon dua minggu yang memakai prediksi sebelumnya.
+
+### Template endpoint dashboard v2
+
+Kedelapan route `GET` terdaftar di `/docs` dan `/openapi.json` FastAPI. Semua path berikut memakai prefix `/api/v1/dashboard`.
+
+| Path | Query |
+| --- | --- |
+| `/stock/summary` | Minggu berjalan di Asia/Jakarta |
+| `/stock/product-ranking` | `period=week\|month\|quarter\|year`, `sort=asc\|desc`, `limit` opsional (default 5, maksimum 100) |
+| `/stock/available-vs-prediction` | `productId` UUID, `horizonWeeks=1\|2` |
+| `/stock/monthly-demand-heatmap` | `productId` UUID, `year` |
+| `/finance/summary` | Minggu berjalan di Asia/Jakarta |
+| `/finance/sales-trend` | `startDate`, `endDate`, `storeType=agen\|toko` |
+| `/finance/payment-methods` | `startDate`, `endDate`, `storeType=agen\|toko`, `groupBy=month\|week` (default `month`) |
+| `/finance/receivables/aging` | `asOfDate` opsional (default hari ini), `ageBuckets` opsional (default `0-7,8-30,31-60,61+`) |
+
+Isi `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY` untuk verifikasi `Authorization: Bearer <Supabase JWT>` melalui Supabase Auth. Tanggal query memakai `YYYY-MM-DD` dengan batas akhir inklusif. Rentang `ageBuckets` dimulai dari 0, berurutan tanpa celah atau tumpang tindih, dan diakhiri rentang terbuka seperti `61+`. Usia piutang memakai tanggal `payments.created_at` di Asia/Jakarta.
+
+Template mengembalikan HTTP 501 (`NOT_IMPLEMENTED`) untuk request valid sampai sumber data dipasang. Integrasi data memasang `app.state.dashboard_source_factory`, sebuah callable yang menerima UUID pengguna terverifikasi, memeriksa hak akses dashboard, dan mengembalikan implementasi [`DashboardDataSource`](../app/dashboard_models.py). Handler sudah mengisi metadata tanggal, urutan ranking, serta nilai nol untuk bulan dan kelompok umur yang kosong setelah sumber data merespons. Query dan perhitungan bisnis tetap di sumber data, termasuk keputusan ambang restock, pengecualian transaksi yang dibatalkan, dan panggilan forecasting.
+
 ## 3. Alur AI Business Assistant
 
 ```mermaid

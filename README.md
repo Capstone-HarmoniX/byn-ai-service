@@ -215,6 +215,8 @@ Tanpa `CHAT_FALLBACK`, perilaku sesuai kontrak apa adanya.
 
 ## Prediksi kebutuhan stok
 
+Untuk dashboard v2, backend dapat memakai `POST /api/v1/predict/stock/weekly` dengan riwayat permintaan pesanan per minggu dan horizon 1 atau 2 minggu. Contoh request serta penanganan prediksi kosong ada di [panduan integrasi dashboard v2](docs/integrasi-ml-ai.md#integrasi-dashboard-v2).
+
 `POST /api/v1/predict/stock` menerima `horizonDays` (1 sampai 30) dan hingga 50 produk. Tiap produk membawa `currentStockDus`, `minStockDus` (default 0), dan `salesHistory` berisi minimal 14 entri `{date, qtyDus}` dengan satu entri per tanggal. Tanggal ganda ditolak dengan kode `12`.
 
 Contoh request, dengan `salesHistory` dipersingkat. Riwayat asli minimal 14 entri:

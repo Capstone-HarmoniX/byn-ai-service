@@ -1,7 +1,8 @@
 import logging
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal, Self
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, StringConstraints, model_validator
@@ -63,6 +64,51 @@ class PredictResponse(BaseModel):
     generatedAt: datetime
     horizonDays: int
     predictions: list[StockPrediction]
+
+
+class WeeklyProductHistory(ChatInput):
+    productId: UUID
+    weeklyDemandDus: Annotated[
+        list[Quantity], Field(min_length=HISTORY_WEEKS, max_length=HISTORY_WEEKS)
+    ]
+
+
+class WeeklyPredictRequest(ChatInput):
+    historyWeekEnd: CalendarDate
+    forecastWeekStart: CalendarDate
+    horizonWeeks: Annotated[int, Field(strict=True, ge=1, le=2)]
+    products: Annotated[list[WeeklyProductHistory], Field(min_length=1, max_length=50)]
+
+    @model_validator(mode="after")
+    def validate_weeks(self) -> Self:
+        gap = (self.forecastWeekStart - self.historyWeekEnd).days
+        if (
+            self.historyWeekEnd.weekday() != 6
+            or self.historyWeekEnd.toordinal() < HISTORY_WEEKS * 7
+            or gap not in (1, 8)
+            or self.forecastWeekStart.toordinal() + 7 * self.horizonWeeks - 1
+            > date.max.toordinal()
+        ):
+            raise ValueError(
+                "Riwayat empat minggu berakhir pada Minggu. "
+                "Prediksi dimulai pada Senin berikutnya atau satu minggu setelahnya."
+            )
+        if len({product.productId for product in self.products}) != len(self.products):
+            raise ValueError("Setiap productId hanya boleh muncul sekali.")
+        return self
+
+
+class WeeklyStockPrediction(BaseModel):
+    productId: UUID
+    predictedDemandDus: int
+
+
+class WeeklyPredictResponse(BaseModel):
+    modelName: str
+    modelVersion: str
+    forecastWeekStart: date
+    horizonWeeks: int
+    predictions: list[WeeklyStockPrediction]
 
 
 def forecast_demand(history: list[SalesEntry], horizon_days: int) -> int:
@@ -168,6 +214,64 @@ def predict_stock(
             modelVersion=version,
             generatedAt=datetime.now(UTC),
             horizonDays=payload.horizonDays,
+            predictions=predictions,
+        ),
+    )
+
+
+@router.post(
+    "/predict/stock/weekly",
+    dependencies=[Depends(check_service_key)],
+    responses={
+        400: {"model": ApiResponse[None], "description": "Input mingguan tidak valid"},
+        401: {"model": ApiResponse[None], "description": "API key tidak valid"},
+        415: {"model": ApiResponse[None], "description": "Gunakan application/json"},
+        "4XX": {"model": ApiResponse[None]},
+        500: {
+            "model": ApiResponse[None],
+            "description": "Kesalahan internal layanan AI",
+        },
+        503: {
+            "model": ApiResponse[None],
+            "description": "Model mingguan tidak tersedia",
+        },
+    },
+)
+def predict_stock_weekly(
+    payload: WeeklyPredictRequest, request: Request
+) -> ApiResponse[WeeklyPredictResponse]:
+    model: ForecastModel | None = getattr(request.app.state, "forecast", None)
+    unavailable = "Prediksi mingguan tidak tersedia."
+    if model is None or model.horizon_weeks != 1:
+        raise ContractError(503, "14", unavailable)
+
+    first_week = payload.historyWeekEnd + timedelta(days=1)
+    lead_weeks = (payload.forecastWeekStart - first_week).days // 7
+    try:
+        predictions = [
+            WeeklyStockPrediction(
+                productId=product.productId,
+                predictedDemandDus=model.predict_weekly_demand(
+                    product.weeklyDemandDus,
+                    first_week,
+                    lead_weeks,
+                    payload.horizonWeeks,
+                ),
+            )
+            for product in payload.products
+        ]
+    except Exception as error:
+        logger.error("Weekly forecast failed (%s)", type(error).__name__)
+        raise ContractError(503, "14", unavailable) from error
+
+    return ApiResponse(
+        responseMessage="Prediksi mingguan berhasil dibuat.",
+        responseCode="00",
+        data=WeeklyPredictResponse(
+            modelName=model.name,
+            modelVersion=model.version,
+            forecastWeekStart=payload.forecastWeekStart,
+            horizonWeeks=payload.horizonWeeks,
             predictions=predictions,
         ),
     )

@@ -26,7 +26,7 @@ Isi folder yang diharapkan dari tim DS:
 ```
 
 - `features` harus sama persis dengan urutan kolom saat `fit()`. Jika model dilatih dengan DataFrame, FastAPI mencocokkan urutan ini dengan `feature_names_in_` dan menolak model yang berbeda.
-- `horizonWeeks` adalah jumlah minggu yang diprediksi model. Prediksi dibagi rata per hari lalu dikalikan `horizonDays` dari request.
+- `horizonWeeks` adalah jumlah minggu yang diprediksi model. Endpoint harian membagi hasil model rata per hari lalu mengalikannya dengan `horizonDays`. Endpoint dashboard v2 membutuhkan model dengan `horizonWeeks: 1` dan merangkai prediksi per minggu untuk horizon 2. Latih model dengan permintaan pesanan per minggu kalender dan cocokkan perhitungan lag serta fitur kalender dengan [kontrak endpoint mingguan](../../docs/integrasi-ml-ai.md#integrasi-dashboard-v2).
 - `sklearnVersion` sebaiknya sama dengan versi di `uv.lock`. Jika berbeda, layanan mencatat peringatan di log.
 
 ## Fitur yang dihitung layanan
@@ -64,5 +64,7 @@ Jalankan model di notebook dengan satu contoh riwayat, lalu catat hasilnya. CI m
 ```
 
 `salesHistory` di contoh ini dipersingkat. Isi minimal 28 entri harian supaya model yang dipakai, bukan baseline.
+
+Untuk model dashboard v2, isi `request` dengan payload [endpoint mingguan](../../docs/integrasi-ml-ai.md#integrasi-dashboard-v2) dan `predictedDemandDus` dengan total hasil notebook per UUID produk. CI memilih endpoint mingguan jika `request` memuat `horizonWeeks`.
 
 File `.joblib` adalah pickle dan bisa menjalankan kode saat dimuat. Hanya pasang file dari anggota tim lewat pull request.

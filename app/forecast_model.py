@@ -46,7 +46,7 @@ def covers_weeks(history: Sequence[Sale], weeks: int = HISTORY_WEEKS) -> bool:
     return (last - first).days + 1 >= weeks * 7
 
 
-Feature = Callable[[list[int], date], float]
+Feature = Callable[[Sequence[float], date], float]
 FEATURES: dict[str, Feature] = {
     "lag_1": lambda weeks, _target: weeks[0],
     "lag_2": lambda weeks, _target: weeks[1],
@@ -68,19 +68,40 @@ class ForecastModel:
     horizon_weeks: int
     estimator: Any
 
-    def feature_row(self, history: Sequence[Sale]) -> list[float]:
-        weeks = weekly_totals(history)
-        target = max(entry.date for entry in history) + timedelta(days=1)
-        return [float(FEATURES[name](weeks, target)) for name in self.features]
-
-    def predict_demand(self, history: Sequence[Sale], horizon_days: int) -> int:
-        row = np.array([self.feature_row(history)])
+    def predict_total(self, weeks: Sequence[float], target: date) -> float:
+        row = np.array(
+            [[float(FEATURES[name](weeks, target)) for name in self.features]]
+        )
         with warnings.catch_warnings():
             # Estimators fitted on a DataFrame warn when given a plain array.
             warnings.filterwarnings("ignore", message="X does not have valid feature")
             predicted = float(self.estimator.predict(row)[0])
-        per_day = max(0.0, predicted) / (7 * self.horizon_weeks)
+        if not math.isfinite(predicted):
+            raise ValueError("Forecast model returned a non-finite prediction")
+        return max(0.0, predicted)
+
+    def predict_demand(self, history: Sequence[Sale], horizon_days: int) -> int:
+        target = max(entry.date for entry in history) + timedelta(days=1)
+        predicted = self.predict_total(weekly_totals(history), target)
+        per_day = predicted / (7 * self.horizon_weeks)
         return math.ceil(round(per_day * horizon_days, 6))
+
+    def predict_weekly_demand(
+        self,
+        demand: Sequence[int],
+        first_week: date,
+        lead_weeks: int,
+        horizon_weeks: int,
+    ) -> int:
+        """Roll a one-week estimator forward and sum the requested weeks."""
+        lags: list[float] = list(reversed(demand))
+        predictions = []
+        for offset in range(lead_weeks + horizon_weeks):
+            target = first_week + timedelta(weeks=offset)
+            prediction = self.predict_total(lags, target)
+            predictions.append(prediction)
+            lags = [prediction, *lags[:-1]]
+        return math.ceil(round(sum(predictions[lead_weeks:]), 6))
 
 
 def read_model(directory: Path) -> ForecastModel:
@@ -92,7 +113,7 @@ def read_model(directory: Path) -> ForecastModel:
     if unknown:
         raise ValueError(f"unsupported features {unknown}")
     horizon_weeks = metadata.get("horizonWeeks", 1)
-    if not isinstance(horizon_weeks, int) or horizon_weeks < 1:
+    if type(horizon_weeks) is not int or horizon_weeks < 1:
         raise ValueError("horizonWeeks must be a positive integer")
 
     trained_with = metadata.get("sklearnVersion")

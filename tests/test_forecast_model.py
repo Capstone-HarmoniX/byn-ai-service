@@ -16,10 +16,22 @@ from app.main import app
 from app.predict import SalesEntry
 
 PREDICT = "/api/v1/predict/stock"
+PREDICT_WEEKLY = "/api/v1/predict/stock/weekly"
 HEALTH = "/api/v1/health"
 HEADERS = {"X-API-Key": "test-service-key"}
 FEATURES = ["lag_1", "lag_2", "lag_4", "roll4", "week_of_year"]
 GOLDEN = DEFAULT_MODEL_DIR / "golden.json"
+WEEKLY_REQUEST = {
+    "historyWeekEnd": "2026-12-06",
+    "forecastWeekStart": "2026-12-07",
+    "horizonWeeks": 1,
+    "products": [
+        {
+            "productId": "cf881e49-93d1-4a7d-a150-4a8f9449a0a1",
+            "weeklyDemandDus": [28, 21, 14, 7],
+        }
+    ],
+}
 
 
 def four_weeks(start=date(2026, 11, 1)):
@@ -120,6 +132,84 @@ class ForecastModelTests(unittest.TestCase):
         self.assertEqual(data["modelName"], "baseline_moving_average")
         self.assertEqual(data["predictions"][0]["predictedDemandDus"], 11)
 
+    def test_weekly_model_uses_requested_calendar_weeks(self):
+        save_model(self.model_dir)
+        client = self.start()
+        for start, horizon, expected in (
+            ("2026-12-07", 1, 17),
+            ("2026-12-07", 2, 42),
+            ("2026-12-14", 1, 26),
+            ("2026-12-14", 2, 60),
+        ):
+            with self.subTest(start=start, horizon=horizon):
+                payload = WEEKLY_REQUEST | {
+                    "forecastWeekStart": start,
+                    "horizonWeeks": horizon,
+                }
+                response = client.post(PREDICT_WEEKLY, json=payload, headers=HEADERS)
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(
+                    response.json()["data"],
+                    {
+                        "modelName": "stock_forecast_linear",
+                        "modelVersion": "1.0.0",
+                        "forecastWeekStart": start,
+                        "horizonWeeks": horizon,
+                        "predictions": [
+                            {
+                                "productId": payload["products"][0]["productId"],
+                                "predictedDemandDus": expected,
+                            }
+                        ],
+                    },
+                )
+
+    def test_weekly_validates_history_horizon_and_authentication(self):
+        client = self.start()
+        product = WEEKLY_REQUEST["products"][0]
+        for changes in (
+            {"horizonWeeks": 3},
+            {"horizonWeeks": "2"},
+            {"forecastWeekStart": "2026-12-21"},
+            {"historyWeekEnd": "2026-12-05"},
+            {"products": [product, product]},
+            {"products": [product | {"productId": "P001"}]},
+            {"products": [product | {"weeklyDemandDus": [1, 2, 3]}]},
+            {"products": [product | {"weeklyDemandDus": [1, 2, 3, -1]}]},
+        ):
+            with self.subTest(changes=changes):
+                response = client.post(
+                    PREDICT_WEEKLY, json=WEEKLY_REQUEST | changes, headers=HEADERS
+                )
+                self.assertEqual(response.status_code, 400, response.text)
+        response = client.post(PREDICT_WEEKLY, json=WEEKLY_REQUEST)
+        self.assertEqual(response.status_code, 401)
+
+    def test_weekly_returns_unavailable_when_no_compatible_model_is_loaded(self):
+        for horizon in (None, 2):
+            if horizon is not None:
+                save_model(self.model_dir, horizonWeeks=horizon)
+            with self.subTest(model_horizon=horizon), TestClient(app) as client:
+                response = client.post(
+                    PREDICT_WEEKLY, json=WEEKLY_REQUEST, headers=HEADERS
+                )
+                self.assertEqual(response.status_code, 503, response.text)
+                self.assertEqual(response.json()["responseCode"], "14")
+                self.assertIsNone(response.json()["data"])
+
+    def test_weekly_returns_unavailable_when_model_inference_fails(self):
+        save_model(self.model_dir)
+        client = self.start()
+        with (
+            patch(
+                "sklearn.linear_model.LinearRegression.predict", return_value=[np.nan]
+            ),
+            self.assertLogs("app.predict", "ERROR"),
+        ):
+            response = client.post(PREDICT_WEEKLY, json=WEEKLY_REQUEST, headers=HEADERS)
+        self.assertEqual(response.status_code, 503, response.text)
+        self.assertIsNone(response.json()["data"])
+
     def test_invalid_model_files_fall_back_to_baseline(self):
         cases = {
             "corrupt joblib": lambda: (self.model_dir / "model.joblib").write_bytes(
@@ -181,9 +271,11 @@ class CommittedModelGoldenTest(unittest.TestCase):
             "AI_SERVICE_API_KEY": "test-service-key",
             "MODEL_DIR": str(DEFAULT_MODEL_DIR),
         }
+        payload = golden["request"]
+        endpoint = PREDICT_WEEKLY if "horizonWeeks" in payload else PREDICT
         with patch.dict(os.environ, env), TestClient(app) as client:
             self.assertTrue(client.get(HEALTH).json()["data"]["modelLoaded"])
-            response = client.post(PREDICT, json=golden["request"], headers=HEADERS)
+            response = client.post(endpoint, json=payload, headers=HEADERS)
         self.assertEqual(response.status_code, 200, response.text)
         actual = {
             p["productId"]: p["predictedDemandDus"]

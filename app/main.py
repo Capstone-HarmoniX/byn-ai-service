@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from .chat import router as chat_router
 from .contracts import ApiResponse, ContractError
+from .dashboard import router as dashboard_router
 from .forecast_model import load_forecast_model
 from .llm import read_llm_config
 from .predict import router as predict_router
@@ -44,6 +45,7 @@ async def lifespan(service: FastAPI):
 app = FastAPI(title="BYN AI Service", lifespan=lifespan)
 app.include_router(chat_router)
 app.include_router(predict_router)
+app.include_router(dashboard_router)
 
 
 class HealthStatus(BaseModel):
