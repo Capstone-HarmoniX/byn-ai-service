@@ -196,20 +196,20 @@ class Stage0BenchmarkPrepTests(unittest.TestCase):
             self.assertGreater(float(pred_out["raw_1w"].min()), 0.0)
             self.assertGreater(float(pred_out["raw_2w"].min()), 0.0)
 
-    def test_existing_model_joblib_baseline_unchanged(self) -> None:
+    def test_existing_pooled_huber_model_unchanged(self) -> None:
         skus = ["JU-021", "MI-002", "MI-006"]
         fc = pf.predict(
             self.daily,
             skus,
             last_known_week="2024-12-29",
             cover_weeks=2,
-            model_path=TRAIN_DIR / "models" / "model.joblib",
+            model_path=TRAIN_DIR / "models" / "model_pooled_huber.joblib",
         )
         cov = fc[fc["horizon"] == "1+2"].set_index("sku")["forecast_dus"].to_dict()
-        self.assertEqual(int(cov["JU-021"]), 102)
-        self.assertEqual(int(cov["MI-002"]), 144)
-        self.assertEqual(int(cov["MI-006"]), 110)
-        self.assertEqual(int(cov["TOTAL"]), 356)
+        self.assertEqual(int(cov["JU-021"]), 101)
+        self.assertEqual(int(cov["MI-002"]), 142)
+        self.assertEqual(int(cov["MI-006"]), 108)
+        self.assertEqual(int(cov["TOTAL"]), 351)
 
     def test_format_overall_table_delta_column(self) -> None:
         mock_results = [

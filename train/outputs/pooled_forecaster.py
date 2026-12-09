@@ -194,7 +194,7 @@ def build_training_table(weekly_df: pd.DataFrame) -> pd.DataFrame:
                         "r4": r4,
                         "early_days": int(ed[pos]),
                         "month": int(mo[pos]),
-                        "y": int(round(dem[pos])),
+                        "y": round(dem[pos]),
                     }
                 )
 
@@ -338,7 +338,7 @@ def compute_metrics(df: pd.DataFrame, pred: np.ndarray) -> dict[str, float]:
     tot = df.assign(_p=p).groupby("date", sort=True)[["y", "_p"]].sum()
     total_mae_pct = float(np.abs(tot["_p"] - tot["y"]).sum() / tot["y"].sum() * 100.0)
     return {
-        "n_rows": int(len(df)),
+        "n_rows": len(df),
         "mae_dus": mae_dus,
         "mae_pct": mae_pct,
         "bias": bias,
@@ -715,7 +715,7 @@ class PooledRatioForecaster:
         )
         X = make_features_ratio(feat_input, feature_columns=self.feature_columns_)
         pred_ratio = float(self.model_.predict(X)[0])
-        forecast_dus = max(0, int(round(pred_ratio * r4)))
+        forecast_dus = max(0, round(pred_ratio * r4))
         return {
             "sku": sku,
             "target_week": target_week,
@@ -774,7 +774,7 @@ class PooledRatioForecaster:
                 if scale_to_cap:
                     factor = float(cap_weekly_total) / float(wk_total)
                     for idx in valid_idx:
-                        scaled = max(0, int(round(float(df_out.at[idx, "forecast_dus"]) * factor)))
+                        scaled = max(0, round(float(df_out.at[idx, "forecast_dus"]) * factor))
                         df_out.at[idx, "forecast_dus"] = scaled
                         df_out.at[idx, "status"] = "SCALED_TO_CAP"
                     week_cap_status[wk] = "SCALED_TO_CAP"

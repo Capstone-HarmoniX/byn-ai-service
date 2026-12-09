@@ -13,10 +13,11 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any
 
 import joblib
 import numpy as np
@@ -32,7 +33,7 @@ BENCHMARK_RESULTS_DIR = TRAIN_DIR / "results" / "benchmark"
 if str(OUTPUTS_DIR) not in sys.path:
     sys.path.insert(0, str(OUTPUTS_DIR))
 
-import pooled_forecaster as pf  # noqa: E402
+import pooled_forecaster as pf
 
 KNOWN_TRAIN_SKUS: set[str] = {
     "JU-021",
@@ -532,7 +533,7 @@ def _calc_metrics(
     total_mae_pct = float(np.abs(tot["p"] - tot["y"]).sum() / tot["y"].sum() * 100.0)
 
     out: dict[str, Any] = {
-        "n_rows": int(len(y)),
+        "n_rows": len(y),
         "mae_dus": mae_dus,
         "mae_pct": mae_pct,
         "rmse": rmse,
@@ -688,8 +689,8 @@ def _run_predict_api_smoke_test(
     active_15 = set(w1[w1["date"] == pd.Timestamp("2024-12-15")]["sku"].unique())
     eligible = active_end & active_15
 
-    asli_sku = sorted(w1[(w1["sumber"] == "asli") & (w1["sku"].isin(eligible))]["sku"].unique())[0]
-    bolong_sku = sorted(w1[(w1["skenario"] == "bolong") & (w1["sku"].isin(eligible))]["sku"].unique())[0]
+    asli_sku = min(w1[(w1["sumber"] == "asli") & (w1["sku"].isin(eligible))]["sku"].unique())
+    bolong_sku = min(w1[(w1["skenario"] == "bolong") & (w1["sku"].isin(eligible))]["sku"].unique())
     lebar_sub = w1[(w1["skenario"] == "level_lebar") & (w1["sku"].isin(eligible))]
     lebar_sku = str(lebar_sub.groupby("sku")["demand"].mean().idxmax())
 

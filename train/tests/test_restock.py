@@ -1164,7 +1164,7 @@ class ForecasterIntegrationTests(unittest.TestCase):
 
     def test_end_to_end_daily_csv_and_model_joblib(self) -> None:
         daily_path = TRAIN_DIR / "datasets" / "train_test" / "daily.csv"
-        model_path = TRAIN_DIR / "models" / "model.joblib"
+        model_path = TRAIN_DIR / "models" / "model_pooled_huber.joblib"
         daily_df = pd.read_csv(daily_path)
         skus = sorted(daily_df["sku"].unique().tolist())
 

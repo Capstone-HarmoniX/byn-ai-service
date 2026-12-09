@@ -1,28 +1,18 @@
-import os
+import logging
 from datetime import UTC, datetime
-from hmac import compare_digest
-from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.security import APIKeyHeader
 
 from .chat_models import MAX_ANSWER_LENGTH, ChatRequest, ChatResponse
-from .contracts import ApiResponse, ContractError, JsonRoute
-from .llm import ask_llm
+from .contracts import ApiResponse, ContractError, JsonRoute, check_service_key
+from .fallback import fallback_enabled, fallback_reply
+from .llm import ask_llm, read_llm_config
 
+logger = logging.getLogger(__name__)
 router = APIRouter(
     prefix="/api/v1", tags=["AI Business Assistant"], route_class=JsonRoute
 )
-service_key = APIKeyHeader(name="X-API-Key", auto_error=False)
 MAX_SOURCE_LENGTH = 500
-
-
-def check_service_key(token: Annotated[str | None, Depends(service_key)]) -> None:
-    expected = os.getenv("AI_SERVICE_API_KEY", "").strip()
-    if not expected:
-        raise ContractError(500, "99", "Autentikasi layanan AI belum dikonfigurasi.")
-    if not token or not compare_digest(token.encode(), expected.encode()):
-        raise ContractError(401, "16", "API key tidak valid.")
 
 
 @router.post(
@@ -51,7 +41,24 @@ def check_service_key(token: Annotated[str | None, Depends(service_key)]) -> Non
     },
 )
 def chat(payload: ChatRequest, request: Request) -> ApiResponse[ChatResponse]:
-    reply, source = ask_llm(payload, getattr(request.app.state, "rag", None))
+    try:
+        reply, source = ask_llm(payload, getattr(request.app.state, "rag", None))
+    except ContractError as error:
+        # Only a configured LLM that is down or out of quota falls back; a missing
+        # configuration must stay visible as an error.
+        reply = None
+        if (
+            fallback_enabled()
+            and error.body.responseCode in {"14", "15"}
+            and read_llm_config() is not None
+        ):
+            reply = fallback_reply(payload)
+        if reply is None:
+            raise
+        logger.warning(
+            "LLM unavailable (code %s); answered from context", error.body.responseCode
+        )
+        source = None
     relevant_context = {
         "stok": payload.context.stock,
         "penjualan": payload.context.salesSummary,

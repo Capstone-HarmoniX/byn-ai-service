@@ -1,15 +1,14 @@
 .venv/
 .ruff_cache/
 .rag/
+.coverage
+coverage.xml
 __pycache__/
 *.py[cod]
 .env
 .env.*
 !.env.example
 
-# /train (delete klo mau dimasukkin ke repo)
+# Training datasets (large raw and benchmark CSVs kept outside git)
 /train/datasets/FMCG_2022_2024.csv
-
-# graphify
-graphify-out/
-.graphifyignore
+/train/datasets/benchmark/
