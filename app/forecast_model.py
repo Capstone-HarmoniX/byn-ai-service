@@ -13,7 +13,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import joblib
 import numpy as np
@@ -22,6 +22,11 @@ import sklearn
 logger = logging.getLogger(__name__)
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parent.parent / "models" / "stock_forecast"
 HISTORY_WEEKS = 4
+ZERO_HISTORY_EPS = 1e-6
+TargetType = Literal["additive", "ratio_r4"]
+TARGET_TYPES: frozenset[str] = frozenset({"additive", "ratio_r4"})
+HorizonMode = Literal["single_horizon", "pooled_two_week"]
+HORIZON_MODES: frozenset[str] = frozenset({"single_horizon", "pooled_two_week"})
 
 
 class Sale(Protocol):
@@ -46,17 +51,55 @@ def covers_weeks(history: Sequence[Sale], weeks: int = HISTORY_WEEKS) -> bool:
     return (last - first).days + 1 >= weeks * 7
 
 
-Feature = Callable[[Sequence[float], date], float]
+def count_early_days(week_end: date) -> int:
+    """Count calendar days with day <= 10 in the 7-day block ending on week_end."""
+    start = week_end - timedelta(days=6)
+    return sum(1 for offset in range(7) if (start + timedelta(days=offset)).day <= 10)
+
+
+@dataclass(frozen=True)
+class _FeatureContext:
+    weeks: Sequence[float]
+    r4: float
+    target_start: date
+    week_end: date
+    horizon: int
+
+
+Feature = Callable[[_FeatureContext], float]
+
+
+def _lag_ratio(idx: int) -> Feature:
+    def getter(ctx: _FeatureContext) -> float:
+        return 0.0 if ctx.r4 <= ZERO_HISTORY_EPS else ctx.weeks[idx] / ctx.r4
+
+    return getter
+
+
+def _month_dummy(month: int) -> Feature:
+    def getter(ctx: _FeatureContext) -> float:
+        return 1.0 if ctx.week_end.month == month else 0.0
+
+    return getter
+
+
 FEATURES: dict[str, Feature] = {
-    "lag_1": lambda weeks, _target: weeks[0],
-    "lag_2": lambda weeks, _target: weeks[1],
-    "lag_3": lambda weeks, _target: weeks[2],
-    "lag_4": lambda weeks, _target: weeks[3],
-    "roll4": lambda weeks, _target: sum(weeks[:4]) / 4,
-    "week_of_year": lambda _weeks, target: target.isocalendar().week,
-    "month": lambda _weeks, target: target.month,
-    "quarter": lambda _weeks, target: (target.month - 1) // 3 + 1,
-    "year": lambda _weeks, target: target.year,
+    "lag_1": lambda ctx: ctx.weeks[0],
+    "lag_2": lambda ctx: ctx.weeks[1],
+    "lag_3": lambda ctx: ctx.weeks[2],
+    "lag_4": lambda ctx: ctx.weeks[3],
+    "roll4": lambda ctx: ctx.r4,
+    "week_of_year": lambda ctx: ctx.target_start.isocalendar().week,
+    "month": lambda ctx: ctx.target_start.month,
+    "quarter": lambda ctx: (ctx.target_start.month - 1) // 3 + 1,
+    "year": lambda ctx: ctx.target_start.year,
+    "early_days": lambda ctx: count_early_days(ctx.week_end),
+    "a0_r4": _lag_ratio(0),
+    "a1_r4": _lag_ratio(1),
+    "a2_r4": _lag_ratio(2),
+    "a3_r4": _lag_ratio(3),
+    **{f"m_{m}": _month_dummy(m) for m in range(1, 13)},
+    "h2": lambda ctx: 1.0 if ctx.horizon == 2 else 0.0,
 }
 
 
@@ -67,23 +110,52 @@ class ForecastModel:
     features: list[str]
     horizon_weeks: int
     estimator: Any
+    target_type: TargetType = "additive"
+    horizon_mode: HorizonMode = "single_horizon"
 
-    def predict_total(self, weeks: Sequence[float], target: date) -> float:
-        row = np.array(
-            [[float(FEATURES[name](weeks, target)) for name in self.features]]
+    def _feature_row_from_weeks(
+        self, weeks: Sequence[float], target_start: date, horizon: int = 1
+    ) -> tuple[list[float], float]:
+        r4 = sum(weeks[:HISTORY_WEEKS]) / HISTORY_WEEKS
+        ctx = _FeatureContext(
+            weeks=weeks,
+            r4=r4,
+            target_start=target_start,
+            week_end=target_start + timedelta(days=6),
+            horizon=horizon,
         )
+        return [float(FEATURES[name](ctx)) for name in self.features], r4
+
+    def predict_total(
+        self, weeks: Sequence[float], target: date, horizon: int = 1
+    ) -> float:
+        row_vals, r4 = self._feature_row_from_weeks(weeks, target, horizon=horizon)
+        if self.target_type == "ratio_r4" and r4 <= ZERO_HISTORY_EPS:
+            return 0.0
+        row = np.array([row_vals], dtype=float)
         with warnings.catch_warnings():
             # Estimators fitted on a DataFrame warn when given a plain array.
             warnings.filterwarnings("ignore", message="X does not have valid feature")
             predicted = float(self.estimator.predict(row)[0])
+        if self.target_type == "ratio_r4":
+            predicted *= r4
         if not math.isfinite(predicted):
             raise ValueError("Forecast model returned a non-finite prediction")
         return max(0.0, predicted)
 
     def predict_demand(self, history: Sequence[Sale], horizon_days: int) -> int:
-        target = max(entry.date for entry in history) + timedelta(days=1)
-        predicted = self.predict_total(weekly_totals(history), target)
-        per_day = predicted / (7 * self.horizon_weeks)
+        weeks = weekly_totals(history)
+        first_week = max(entry.date for entry in history) + timedelta(days=1)
+        if self.horizon_mode == "pooled_two_week":
+            w1 = self.predict_total(weeks, first_week, horizon=1)
+            if horizon_days <= 7:
+                return round(w1 * horizon_days / 7.0)
+            w1_int = round(w1)
+            w2 = self.predict_total(weeks, first_week + timedelta(weeks=1), horizon=2)
+            if horizon_days <= 14:
+                return w1_int + round(w2 * (horizon_days - 7) / 7.0)
+            return w1_int + round(w2) + round((w1 + w2) * (horizon_days - 14) / 14.0)
+        per_day = self.predict_total(weeks, first_week) / (7 * self.horizon_weeks)
         return math.ceil(round(per_day * horizon_days, 6))
 
     def predict_weekly_demand(
@@ -93,8 +165,28 @@ class ForecastModel:
         lead_weeks: int,
         horizon_weeks: int,
     ) -> int:
-        """Roll a one-week estimator forward and sum the requested weeks."""
+        """Forecast total weekly demand across the requested calendar weeks."""
         lags: list[float] = list(reversed(demand))
+        if self.horizon_mode == "pooled_two_week":
+            if lead_weeks not in (0, 1) or horizon_weeks not in (1, 2):
+                raise ValueError(
+                    "pooled_two_week supports lead_weeks in (0, 1) and "
+                    "horizon_weeks in (1, 2)"
+                )
+            if lead_weeks == 0 and horizon_weeks == 1:
+                return round(self.predict_total(lags, first_week, horizon=1))
+            w2 = self.predict_total(lags, first_week + timedelta(weeks=1), horizon=2)
+            if lead_weeks == 1 and horizon_weeks == 1:
+                return round(w2)
+            w1 = self.predict_total(lags, first_week, horizon=1)
+            if lead_weeks == 0 and horizon_weeks == 2:
+                return round(w1) + round(w2)
+            # lead_weeks == 1, horizon_weeks == 2: direct week +2 + 1-step roll into h2=1 for week +3
+            rolled_lags = [w1, *lags[:-1]]
+            w3 = self.predict_total(
+                rolled_lags, first_week + timedelta(weeks=2), horizon=2
+            )
+            return round(w2) + round(w3)
         predictions = []
         for offset in range(lead_weeks + horizon_weeks):
             target = first_week + timedelta(weeks=offset)
@@ -115,6 +207,20 @@ def read_model(directory: Path) -> ForecastModel:
     horizon_weeks = metadata.get("horizonWeeks", 1)
     if type(horizon_weeks) is not int or horizon_weeks < 1:
         raise ValueError("horizonWeeks must be a positive integer")
+    target_type = metadata.get("targetType", "additive")
+    if not isinstance(target_type, str) or target_type not in TARGET_TYPES:
+        raise ValueError(f"unsupported targetType {target_type!r}")
+    resolved_target_type: TargetType = (
+        "ratio_r4" if target_type == "ratio_r4" else "additive"
+    )
+    horizon_mode = metadata.get("horizonMode", "single_horizon")
+    if not isinstance(horizon_mode, str) or horizon_mode not in HORIZON_MODES:
+        raise ValueError(f"unsupported horizonMode {horizon_mode!r}")
+    if horizon_mode == "pooled_two_week" and "h2" not in features:
+        raise ValueError("horizonMode 'pooled_two_week' requires 'h2' in features")
+    resolved_horizon_mode: HorizonMode = (
+        "pooled_two_week" if horizon_mode == "pooled_two_week" else "single_horizon"
+    )
 
     trained_with = metadata.get("sklearnVersion")
     if trained_with and trained_with != sklearn.__version__:
@@ -141,6 +247,8 @@ def read_model(directory: Path) -> ForecastModel:
         features=features,
         horizon_weeks=horizon_weeks,
         estimator=estimator,
+        target_type=resolved_target_type,
+        horizon_mode=resolved_horizon_mode,
     )
 
 
