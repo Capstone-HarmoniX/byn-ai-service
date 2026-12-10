@@ -49,6 +49,7 @@ GUIDANCE_QUESTION = re.compile(
     re.IGNORECASE,
 )
 QUANTITY_QUESTION = re.compile(r"\bberapa\b", re.IGNORECASE)
+CODE_FENCE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL)
 
 # Backup providers are read from LLM_FALLBACK_1_* to LLM_FALLBACK_<n>_*.
 MAX_FALLBACKS = 3
@@ -251,6 +252,12 @@ def portable_schema(value: Any) -> Any:
     return value
 
 
+def strip_code_fence(text: str) -> str:
+    """Some models wrap JSON in ```json fences even when asked for JSON."""
+    match = CODE_FENCE.fullmatch(text.strip())
+    return match.group(1) if match else text
+
+
 def openai_compatible_reply(
     config: LLMConfig,
     prompt: str,
@@ -258,10 +265,14 @@ def openai_compatible_reply(
     schema: type[ChatReply],
     timeout: float = ATTEMPT_TIMEOUT_SECONDS,
 ) -> str:
-    deadline = time.monotonic() + timeout
+    json_schema = portable_schema(schema.model_json_schema())
+    # Proxies that ignore response_format still see the expected shape.
+    system = (
+        f"{instruction} Balas hanya dengan satu objek JSON yang sesuai schema ini: "
+        f"{json.dumps(json_schema, ensure_ascii=False)}"
+    )
+    expired = threading.Event()
     try:
-        # Stream the body so the deadline also covers slow replies: OpenRouter
-        # keeps the connection alive with whitespace, which resets read timeouts.
         with httpx2.stream(
             "POST",
             config.completions_url,
@@ -269,28 +280,36 @@ def openai_compatible_reply(
             json={
                 "model": config.model,
                 "messages": [
-                    {"role": "system", "content": instruction},
+                    {"role": "system", "content": system},
                     {"role": "user", "content": prompt},
                 ],
+                # Some proxies answer with server-sent events unless told not to.
+                "stream": False,
                 "response_format": {
                     "type": "json_schema",
                     "json_schema": {
                         "name": "byn_business_assistant",
                         "strict": True,
-                        "schema": portable_schema(schema.model_json_schema()),
+                        "schema": json_schema,
                     },
                 },
             },
             timeout=timeout,
         ) as response:
-            response.raise_for_status()
-            body = bytearray()
-            for chunk in response.iter_bytes():
-                body += chunk
-                if time.monotonic() > deadline:
-                    raise httpx2.ReadTimeout("LLM deadline", request=response.request)
-    except httpx2.TimeoutException as error:
-        raise ContractError(503, "14", "Layanan LLM terlalu lama merespons.") from error
+            # OpenRouter keeps the connection alive with whitespace, which resets
+            # read timeouts, so a timer closes the response at the deadline.
+            def expire() -> None:
+                expired.set()
+                response.close()
+
+            timer = threading.Timer(timeout, expire)
+            timer.daemon = True
+            timer.start()
+            try:
+                response.raise_for_status()
+                body = b"".join(response.iter_bytes())
+            finally:
+                timer.cancel()
     except httpx2.HTTPStatusError as error:
         if error.response.status_code == 429:
             raise ContractError(
@@ -299,10 +318,19 @@ def openai_compatible_reply(
         raise ContractError(
             503, "14", "Layanan LLM tidak tersedia, coba lagi nanti."
         ) from error
-    except (httpx2.RequestError, httpx2.InvalidURL) as error:
+    except httpx2.TimeoutException as error:
+        raise ContractError(503, "14", "Layanan LLM terlalu lama merespons.") from error
+    except (httpx2.HTTPError, httpx2.StreamError, httpx2.InvalidURL, OSError) as error:
+        if expired.is_set():
+            raise ContractError(
+                503, "14", "Layanan LLM terlalu lama merespons."
+            ) from error
         raise ContractError(503, "14", "Layanan LLM belum dapat menjawab.") from error
+    if expired.is_set():
+        raise ContractError(503, "14", "Layanan LLM terlalu lama merespons.")
 
     try:
-        return json.loads(body)["choices"][0]["message"]["content"] or ""
+        content = json.loads(body)["choices"][0]["message"]["content"] or ""
     except (ValueError, TypeError, KeyError, IndexError) as error:
         raise ContractError(503, "14", "Layanan LLM belum dapat menjawab.") from error
+    return strip_code_fence(content)

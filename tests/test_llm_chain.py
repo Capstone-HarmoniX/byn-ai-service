@@ -1,7 +1,10 @@
 import itertools
 import json
 import os
+import threading
+import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
 import httpx2
@@ -201,25 +204,64 @@ class LLMChainTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["responseCode"], "14")
 
-    def test_slow_streamed_reply_hits_the_attempt_deadline(self):
+    def test_slow_reply_is_cut_off_at_the_attempt_deadline(self):
+        class Trickle(BaseHTTPRequestHandler):
+            # Like OpenRouter: keep the connection alive with whitespace.
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.end_headers()
+                try:
+                    for _ in range(40):
+                        self.wfile.write(b"\n")
+                        self.wfile.flush()
+                        time.sleep(0.1)
+                except OSError:
+                    pass
+
+            def log_message(self, *_args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Trickle)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
         config = llm.LLMConfig(
             "openai-compatible",
             "model-a",
             "key-a",
-            "https://llm.test/v1/chat/completions",
+            f"http://127.0.0.1:{server.server_port}/v1/chat/completions",
         )
-        chunks = [b"\n", b"\n", json.dumps({"choices": []}).encode()]
-        self.upstream(lambda _request: httpx2.Response(200, content=iter(chunks)))
-        clock = iter([0.0, 5.0, 11.0, 12.0])
-        with (
-            patch("app.llm.time", monotonic=lambda: next(clock)),
-            self.assertRaises(ContractError) as raised,
-        ):
-            llm.openai_compatible_reply(config, "{}", "x", ChatReply, timeout=10.0)
+        started = time.monotonic()
+        with self.assertRaises(ContractError) as raised:
+            llm.openai_compatible_reply(config, "{}", "x", ChatReply, timeout=0.5)
+        self.assertLess(time.monotonic() - started, 2.0)
         self.assertEqual(raised.exception.body.responseCode, "14")
         self.assertEqual(
             raised.exception.body.responseMessage, "Layanan LLM terlalu lama merespons."
         )
+
+    def test_request_disables_streaming_and_describes_the_schema(self):
+        self.upstream(lambda _request: completion())
+        with patch.dict(os.environ, THREE_PROVIDERS):
+            self.client.post(CHAT, json=PAYLOAD, headers=HEADERS)
+        body = self.requests[0]
+        self.assertIs(body["stream"], False)
+        system = body["messages"][0]["content"]
+        self.assertIn("Balas hanya dengan satu objek JSON", system)
+        self.assertIn('"answerType"', system)
+
+    def test_reply_wrapped_in_a_code_fence_is_accepted(self):
+        fenced = f"```json\n{json.dumps(REPLY)}\n```"
+        self.upstream(
+            lambda _request: httpx2.Response(
+                200, json={"choices": [{"message": {"content": fenced}}]}
+            )
+        )
+        with patch.dict(os.environ, THREE_PROVIDERS):
+            response = self.client.post(CHAT, json=PAYLOAD, headers=HEADERS)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"]["answer"], REPLY["answer"])
 
     def test_time_budget_skips_remaining_providers(self):
         with patch.dict(os.environ, THREE_PROVIDERS):

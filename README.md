@@ -245,6 +245,7 @@ LLM_STRATEGY=round-robin
 - Giliran round robin dihitung per proses. Jika layanan berjalan dengan beberapa worker, setiap worker punya giliran sendiri.
 - Log mencatat LLM yang gagal beserta kodenya, dan LLM yang akhirnya menjawab. Key tidak pernah ditulis ke log.
 - Panjang jawaban tidak dikirim di JSON Schema ke provider selain Gemini karena Claude menolaknya. Batas panjang tetap dicek oleh layanan setelah jawaban diterima.
+- Untuk provider selain Gemini, layanan meminta `stream: false`, menuliskan schema jawaban di instruksi sistem, dan membuang pembungkus ```` ```json ```` jika ada. Ini agar proxy lokal yang mengabaikan `response_format` tetap bisa dipakai.
 - `GEMINI_API_KEY` dan `GEMINI_MODEL` hanya berlaku untuk LLM utama.
 - Jika semua LLM gagal, `CHAT_FALLBACK` di bawah tetap berlaku.
 
