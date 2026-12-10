@@ -12,6 +12,7 @@ import httpx
 import httpx2
 from fastapi.testclient import TestClient
 
+from app.llm import GUIDANCE_QUESTION, QUANTITY_QUESTION
 from app.main import app
 from app.rag.chunking import RagDocument, split_document
 from app.rag.embeddings import DIMENSIONS, Embedder
@@ -90,6 +91,38 @@ class RagPipelineTests(unittest.TestCase):
         long_word = split_document("x" * 90, chunk_size=20, overlap=4)
         self.assertTrue(all(len(chunk) <= 20 for chunk in long_word))
         self.assertGreater(len(long_word), 5)
+
+    def test_guidance_trigger_accepts_casual_questions(self):
+        procedural = [
+            "Apa arti stok minimum?",
+            "Bagaimana cara mencatat pelunasan bon?",
+            "gimana cara catat bon lunas?",
+            "Gmn cara cek stok gudang?",
+            "kak, gimana cara mencatat pesanan?",
+            "Kenapa stok tercatat beda dengan stok fisik?",
+            "maksudnya status kritis apa?",
+            "status menipis itu apa?",
+            "kalau stok kritis harus apa?",
+            "Apa sih itu bon tertua?",
+            "Apa yang perlu dilakukan kalau stok habis?",
+        ]
+        live_or_general = [
+            "Gimana kondisinya?",
+            "Toko mana yang masih bon?",
+            "Siapa presiden Indonesia?",
+            "Total penjualan minggu ini?",
+            "Kapan bon TOKO-001 jatuh tempo?",
+        ]
+        for question in procedural:
+            with self.subTest(question=question):
+                self.assertIsNotNone(GUIDANCE_QUESTION.match(question))
+        for question in live_or_general:
+            with self.subTest(question=question):
+                self.assertIsNone(GUIDANCE_QUESTION.match(question))
+        # Quantity questions still skip documents even when phrased as guidance.
+        self.assertIsNotNone(
+            QUANTITY_QUESTION.search("gimana cara hitung berapa stok?")
+        )
 
     def test_headings_without_text_are_not_indexed(self):
         body = "# Panduan BYN\n\n## Apa arti bon?\nPembayaran tempo.\n## Kosong\n"
