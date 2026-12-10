@@ -92,6 +92,6 @@ Target awal: 15 sampai 25 judul pertanyaan. Mulai dari topik yang paling sering 
 
 1. Buat PR ke repo `byn-ai-service` dengan dokumen di folder `knowledge/byn/`. Izin write sudah ada. Jangan commit folder indeks `.rag/`.
 2. Sertakan daftar 10 sampai 15 pertanyaan uji beserta nama file yang seharusnya muncul sebagai sumber.
-3. AI Engineer membuat indeks, menjalankan pertanyaan uji, dan menyesuaikan ambang `RAG_SCORE_THRESHOLD` (awal 0,70) jika ada jawaban yang meleset.
+3. AI Engineer membuat indeks, menjalankan pertanyaan uji, dan menyesuaikan ambang `RAG_SCORE_THRESHOLD` (awal 0,79 untuk embedding lokal, 0,70 untuk Gemini) jika ada jawaban yang meleset.
 
 Jika ada judul yang tidak pernah muncul sebagai sumber, biasanya kalimat judulnya belum sama dengan cara owner bertanya. Ubah judulnya, lalu uji ulang.

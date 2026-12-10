@@ -12,11 +12,26 @@ ENV UV_COMPILE_BYTECODE=1 \
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev
 
+RUN useradd --create-home --uid 10001 appuser
+
+# Download the local embedding model (Hugging Face) in its own layer so it is
+# only fetched again when the pinned model in embeddings.py changes.
+ENV HF_HOME=/app/.hf
+COPY app/__init__.py ./app/
+COPY app/rag/__init__.py app/rag/embeddings.py ./app/rag/
+RUN python -c "from app.rag.embeddings import LocalEmbedder; LocalEmbedder().load()"
+
 COPY app ./app
 COPY models ./models
 COPY knowledge ./knowledge
 
-RUN useradd --create-home --uid 10001 appuser
+# Index the BYN documents at build time, so RAG works without an API key or a
+# persistent disk. Set RAG_INDEX_PATH empty at runtime to turn RAG off.
+RUN RAG_EMBEDDING_PROVIDER=local python -m app.rag.ingest --source knowledge/byn --index .rag/byn \
+    && chown -R appuser /app/.rag /app/.hf
+ENV RAG_EMBEDDING_PROVIDER=local \
+    RAG_INDEX_PATH=/app/.rag/byn \
+    HF_HUB_OFFLINE=1
 USER appuser
 
 EXPOSE 8000

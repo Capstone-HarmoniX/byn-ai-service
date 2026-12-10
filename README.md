@@ -111,8 +111,9 @@ Semua konfigurasi lewat environment variable. `.env` sudah ada di `.gitignore`, 
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Tidak | Nama lama untuk Gemini. Hanya dipakai saat provider `gemini`. |
 | `CHAT_FALLBACK` | Tidak | `true` untuk menjawab dari data saat LLM gagal. Mati secara default. |
 | `RAG_INDEX_PATH` | Tidak | Folder indeks ChromaDB. Kosong berarti chat tanpa RAG. |
-| `RAG_EMBEDDING_API_KEY` | Untuk RAG | Key Gemini untuk embedding. Jika kosong, memakai `GEMINI_API_KEY`, atau `LLM_API_KEY` saat provider Gemini. |
-| `RAG_SCORE_THRESHOLD` | Tidak | Ambang cosine similarity 0 sampai 1. Default 0,70. |
+| `RAG_EMBEDDING_PROVIDER` | Tidak | `gemini` (default) atau `local`. `local` memakai model Hugging Face `intfloat/multilingual-e5-small` di dalam layanan, tanpa key. Image Docker memakai `local`. |
+| `RAG_EMBEDDING_API_KEY` | Untuk RAG Gemini | Key Gemini untuk embedding. Jika kosong, memakai `GEMINI_API_KEY`, atau `LLM_API_KEY` saat provider Gemini. Tidak dipakai oleh `local`. |
+| `RAG_SCORE_THRESHOLD` | Tidak | Ambang cosine similarity 0 sampai 1. Default 0,79 untuk `local` dan 0,70 untuk Gemini. |
 | `MODEL_DIR` | Tidak | Folder model prediksi. Default `models/stock_forecast/`. |
 | `LOG_LEVEL` | Tidak | Default `INFO`. |
 | `PORT` | Tidak | Port uvicorn di Docker. Default 8000. |
@@ -274,13 +275,13 @@ Alur: dokumen Markdown atau TXT dipecah per judul, diubah menjadi embedding (`ge
 | --- | --- |
 | [`ingest.py`](app/rag/ingest.py) | Membaca dokumen dan membangun indeks |
 | [`chunking.py`](app/rag/chunking.py) | Memecah per judul, maksimum 1.200 karakter per potongan, overlap hingga 150 |
-| [`embeddings.py`](app/rag/embeddings.py) | Membuat vektor untuk dokumen dan pertanyaan |
+| [`embeddings.py`](app/rag/embeddings.py) | Membuat vektor untuk dokumen dan pertanyaan, lewat Gemini atau model lokal |
 | [`vectorstore.py`](app/rag/vectorstore.py) | Pencarian cosine similarity di ChromaDB |
 | [`reranker.py`](app/rag/reranker.py) | Mengurutkan ulang kandidat secara lokal |
 
 Langkah memakai RAG:
 
-1. Selesaikan konfigurasi LLM dan isi `RAG_EMBEDDING_API_KEY` (key Gemini).
+1. Selesaikan konfigurasi LLM dan pilih embedding: `RAG_EMBEDDING_PROVIDER=local` (tanpa key), atau isi `RAG_EMBEDDING_API_KEY` untuk Gemini. Indeks hanya bisa dibuka oleh embedding yang membuatnya.
 2. Buat indeks di folder baru. Contoh dengan [dokumen simulasi](knowledge/demo/panduan-simulasi.md). Untuk BYN, gunakan folder dokumen yang sudah disetujui dan pisahkan dari data transaksi atau kredensial.
 
    ```powershell
@@ -290,7 +291,19 @@ Langkah memakai RAG:
 3. Setel `RAG_INDEX_PATH=.rag/chroma-demo` di `.env`, lalu jalankan ulang FastAPI. Untuk memperbarui dokumen atau mencoba ulang build yang gagal, buat indeks di folder baru. FastAPI hanya membuka indeks yang ditandai selesai.
 4. Coba `POST /api/v1/chat` dengan `Apa arti stok minimum?` dan `"context": {"stock": []}`. Jawabannya seharusnya mencantumkan `Sumber: panduan-simulasi.md`.
 
-Kosongkan `RAG_INDEX_PATH` untuk chat tanpa RAG. Jika embedding gagal atau hasil kurang relevan, chat kembali memakai `context` dari Next.js. Uji `RAG_SCORE_THRESHOLD` pada pertanyaan dan dokumen tim sebelum demo. Teks dokumen dan pertanyaan pencarian dikirim ke provider embedding, jadi jangan masukkan data rahasia. Panduan menulis dokumen ada di [docs/panduan-dokumen-rag.md](docs/panduan-dokumen-rag.md). [Gemini Embedding](https://ai.google.dev/gemini-api/docs/embeddings) · [ChromaDB](https://docs.trychroma.com/reference/python/client)
+Kosongkan `RAG_INDEX_PATH` untuk chat tanpa RAG. Jika embedding gagal atau hasil kurang relevan, chat kembali memakai `context` dari Next.js. Uji `RAG_SCORE_THRESHOLD` pada pertanyaan dan dokumen tim sebelum demo. Dengan Gemini, teks dokumen dan pertanyaan pencarian dikirim ke Google, jadi jangan masukkan data rahasia. Dengan `local`, teks tidak keluar dari layanan.
+
+### Embedding lokal dari Hugging Face
+
+`RAG_EMBEDDING_PROVIDER=local` menjalankan [`intfloat/multilingual-e5-small`](https://huggingface.co/intfloat/multilingual-e5-small) (MIT) versi int8 ONNX dengan ONNX Runtime, tanpa PyTorch dan tanpa key. Model dikunci ke satu revisi agar vektor selalu cocok dengan indeks.
+
+- Saat pertama dipakai, model sekitar 123 MB diunduh ke cache Hugging Face (`HF_HOME`). Image Docker sudah mengunduhnya dan membuat indeks dari `knowledge/byn/` saat build, sehingga RAG langsung aktif di Render.
+- Tokenizer memakai SentencePiece. `tokenizer.json` dari repo yang sama menghasilkan token identik, tetapi memakan sekitar 250 MB RAM.
+- Memori layanan yang terukur: sekitar 180 MB tanpa RAG dan sekitar 380 MB dengan RAG lokal, dengan puncak 450 MB saat start. Ini masih di bawah batas 512 MB Render free, tetapi sisanya tipis.
+- Mencari satu pertanyaan butuh sekitar 15 ms.
+- Skor e5 rapat. Pada dokumen BYN, pertanyaan di luar topik masih mendapat skor sampai 0,788, sedangkan kecocokan relevan terendah 0,803. Karena itu ambang default-nya 0,79. Uji ulang jika dokumen bertambah.
+
+Panduan menulis dokumen ada di [docs/panduan-dokumen-rag.md](docs/panduan-dokumen-rag.md). [Gemini Embedding](https://ai.google.dev/gemini-api/docs/embeddings) · [ChromaDB](https://docs.trychroma.com/reference/python/client)
 
 ## Data, preprocessing, dan evaluasi model
 
@@ -344,7 +357,7 @@ docker run --rm -p 8000:8000 --env-file .env byn-ai-service
 3. Setelah online, buka `/api/v1/health` dan pastikan `llmConfigured` bernilai `true`.
 4. Di Vercel (backend Next.js), isi `AI_SERVICE_URL` dengan URL Render dan `AI_SERVICE_API_KEY` dengan nilai yang sama, lalu deploy ulang.
 
-Paket gratis Render tidur saat tidak dipakai, sehingga request pertama bisa lambat dan melewati timeout backend (15 detik untuk prediksi, 30 detik untuk chat). Buka `/api/v1/health` beberapa menit sebelum demo. Indeks RAG di `.rag/` tidak ikut ke image, jadi biarkan `RAG_INDEX_PATH` kosong kecuali indeks dibangun di disk persisten. [Render Blueprint](https://render.com/docs/blueprint-spec)
+Paket gratis Render tidur saat tidak dipakai, sehingga request pertama bisa lambat dan melewati timeout backend (15 detik untuk prediksi, 30 detik untuk chat). Buka `/api/v1/health` beberapa menit sebelum demo. Image Docker membuat indeks RAG dari `knowledge/byn/` dengan embedding lokal saat build, jadi RAG aktif tanpa key dan tanpa disk persisten. Dokumen baru di `knowledge/byn/` baru terpakai setelah deploy ulang. Isi `RAG_INDEX_PATH` dengan nilai kosong untuk mematikan RAG. [Render Blueprint](https://render.com/docs/blueprint-spec)
 
 Jika hosting belum siap, jalankan uvicorn di laptop dan buka akses dengan `cloudflared tunnel --url http://localhost:8000`, lalu pakai URL yang muncul sebagai `AI_SERVICE_URL`.
 
