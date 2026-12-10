@@ -214,7 +214,7 @@ Indeks tidak ikut ke image Docker. Di Render paket gratis, indeks perlu dibangun
 
 - **Prediksi masih demonstrasi.** Model dilatih dengan data simulasi (FMCG 2022–2024) dan belum divalidasi dengan transaksi BYN. Selama model belum terpasang, prediksi memakai baseline rata-rata.
 - **Model LLM gratis.** Kuotanya kecil, waktu respons 3 sampai 29 detik pada uji kami, dan nama modelnya bisa berubah. Uji ulang setelah mengganti model.
-- **Pertanyaan umum.** "Gimana kondisinya?" dijawab sebagai di luar cakupan oleh model yang diuji. Pertanyaan spesifik seperti "Stok Produk A berapa?" dijawab dengan benar.
+- **Pertanyaan umum.** "Gimana kondisinya?" sekarang dijawab dengan ringkasan stok, penjualan, dan bon dari context. Model gratis butuh sekitar 16 sampai 37 detik untuk pertanyaan ini pada uji kami, jadi pasang LLM cadangan atau `CHAT_FALLBACK` agar tidak melewati batas 30 detik backend.
 - **Stok negatif.** Chat menolak `stockDus` negatif dengan kode `12`. Pengiriman melebihi stok ditolak aplikasi, jadi kasus ini jarang terjadi.
 - **Teks ke provider.** Teks dokumen RAG dikirim ke provider embedding, dan `question` serta `context` dikirim ke provider LLM. Jangan memasukkan nama supplier, harga, atau data pelanggan.
 

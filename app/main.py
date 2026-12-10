@@ -12,7 +12,7 @@ from .chat import router as chat_router
 from .contracts import ApiResponse, ContractError
 from .dashboard import router as dashboard_router
 from .forecast_model import load_forecast_model
-from .llm import read_llm_config
+from .llm import read_llm_chain
 from .predict import router as predict_router
 from .rag.vectorstore import open_rag_index
 
@@ -97,6 +97,6 @@ async def service_health(request: Request) -> ApiResponse[HealthStatus]:
         responseCode="00",
         data=HealthStatus(
             modelLoaded=getattr(request.app.state, "forecast", None) is not None,
-            llmConfigured=read_llm_config() is not None,
+            llmConfigured=bool(read_llm_chain()),
         ),
     )

@@ -12,14 +12,20 @@ DEFAULT_MODEL = "gemini-4-hydrogen"
 
 
 def generate_reply(
-    *, api_key: str, model: str, prompt: str, instruction: str, schema: type[ChatReply]
+    *,
+    api_key: str,
+    model: str,
+    prompt: str,
+    instruction: str,
+    schema: type[ChatReply],
+    timeout: float = 10.0,
 ) -> str:
     try:
         with genai.Client(
             api_key=api_key,
             vertexai=False,
             http_options=types.HttpOptions(
-                timeout=10_000,
+                timeout=int(timeout * 1000),
                 retry_options=types.HttpRetryOptions(attempts=1),
             ),
         ) as client:
