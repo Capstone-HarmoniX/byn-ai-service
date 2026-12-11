@@ -202,8 +202,12 @@ class ChatContractTests(unittest.TestCase):
         }
         with (
             patch.dict(os.environ, env),
-            httpx2.Client(transport=httpx2.MockTransport(respond)) as upstream,
-            patch("app.llm.httpx2.stream", side_effect=upstream.stream),
+            patch(
+                "app.llm.httpx2.AsyncClient",
+                return_value=httpx2.AsyncClient(
+                    transport=httpx2.MockTransport(respond)
+                ),
+            ),
         ):
             self.assertTrue(self.client.get(HEALTH).json()["data"]["llmConfigured"])
             response = self.client.post(CHAT, json=PAYLOAD, headers=HEADERS)
@@ -217,7 +221,7 @@ class ChatContractTests(unittest.TestCase):
             "LLM_BASE_URL": "https://llm.test/v1",
             "GEMINI_API_KEY": "legacy-test-key",
         }
-        with patch.dict(os.environ, env), patch("app.llm.httpx2.stream") as post:
+        with patch.dict(os.environ, env), patch("app.llm.httpx2.AsyncClient") as post:
             self.assertFalse(self.client.get(HEALTH).json()["data"]["llmConfigured"])
             self.assert_api_error(
                 self.client.post(CHAT, json=PAYLOAD, headers=HEADERS), 503, "14"

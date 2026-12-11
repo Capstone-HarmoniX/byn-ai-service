@@ -4,6 +4,7 @@ import os
 import threading
 import time
 import unittest
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
@@ -78,10 +79,14 @@ class LLMChainTests(unittest.TestCase):
             )
             return respond(request)
 
-        transport = self.enterContext(
-            httpx2.Client(transport=httpx2.MockTransport(record))
+        self.enterContext(
+            patch(
+                "app.llm.httpx2.AsyncClient",
+                side_effect=partial(
+                    httpx2.AsyncClient, transport=httpx2.MockTransport(record)
+                ),
+            )
         )
-        self.enterContext(patch("app.llm.httpx2.stream", side_effect=transport.stream))
 
     def models_tried(self):
         return [request["model"] for request in self.requests]
@@ -140,6 +145,19 @@ class LLMChainTests(unittest.TestCase):
             "answered by anthropic model-c after 2 failure(s)", logs.output[-1]
         )
         self.assertNotIn("key-", "".join(logs.output))
+
+    def test_non_text_content_advances_to_next_provider(self):
+        contents = iter(([{"text": "bad"}], {"text": "bad"}, json.dumps(REPLY)))
+        self.upstream(
+            lambda _: httpx2.Response(
+                200, json={"choices": [{"message": {"content": next(contents)}}]}
+            )
+        )
+        with patch.dict(os.environ, THREE_PROVIDERS):
+            response = self.client.post(CHAT, json=PAYLOAD, headers=HEADERS)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"]["answer"], REPLY["answer"])
+        self.assertEqual(self.models_tried(), ["model-a", "model-b", "model-c"])
 
     def test_last_error_is_returned_when_every_provider_fails(self):
         def respond(request):
@@ -240,6 +258,42 @@ class LLMChainTests(unittest.TestCase):
         self.assertEqual(
             raised.exception.body.responseMessage, "Layanan LLM terlalu lama merespons."
         )
+
+    def test_headers_and_body_share_one_deadline(self):
+        class DelayedCompletion(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                time.sleep(0.35)
+                self.send_response(200)
+                self.end_headers()
+                time.sleep(0.35)
+                try:
+                    self.wfile.write(completion().content)
+                except OSError:
+                    pass
+
+            def log_message(self, *_args):
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), DelayedCompletion) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            config = llm.LLMConfig(
+                "openai-compatible",
+                "test",
+                "key",
+                f"http://127.0.0.1:{server.server_port}",
+            )
+            try:
+                with self.assertRaises(ContractError) as raised:
+                    llm.openai_compatible_reply(
+                        config, "{}", "x", ChatReply, timeout=0.6
+                    )
+                self.assertEqual(
+                    raised.exception.body.responseMessage,
+                    "Layanan LLM terlalu lama merespons.",
+                )
+            finally:
+                server.shutdown()
 
     def test_request_disables_streaming_and_describes_the_schema(self):
         self.upstream(lambda _request: completion())

@@ -1,3 +1,4 @@
+import asyncio
 import itertools
 import json
 import logging
@@ -279,45 +280,41 @@ def openai_compatible_reply(
         f"{instruction} Balas hanya dengan satu objek JSON yang sesuai schema ini: "
         f"{json.dumps(json_schema, ensure_ascii=False)}"
     )
-    expired = threading.Event()
-    try:
-        with httpx2.stream(
-            "POST",
-            config.completions_url,
-            headers={"Authorization": f"Bearer {config.api_key}"},
-            json={
-                "model": config.model,
-                "messages": [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": prompt},
-                ],
-                # Some proxies answer with server-sent events unless told not to.
-                "stream": False,
-                "response_format": {
-                    "type": "json_schema",
-                    "json_schema": {
-                        "name": "byn_business_assistant",
-                        "strict": True,
-                        "schema": json_schema,
-                    },
-                },
+    payload = {
+        "model": config.model,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": prompt},
+        ],
+        # Some proxies answer with server-sent events unless told not to.
+        "stream": False,
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "byn_business_assistant",
+                "strict": True,
+                "schema": json_schema,
             },
-            timeout=timeout,
-        ) as response:
-            # OpenRouter keeps the connection alive with whitespace, which resets
-            # read timeouts, so a timer closes the response at the deadline.
-            def expire() -> None:
-                expired.set()
-                response.close()
+        },
+    }
 
-            timer = threading.Timer(timeout, expire)
-            timer.daemon = True
-            timer.start()
-            try:
-                response.raise_for_status()
-                body = b"".join(response.iter_bytes())
-            finally:
-                timer.cancel()
+    async def read_completion() -> bytes:
+        # An inactivity timeout alone is reset by every upstream keepalive.
+        async with (
+            asyncio.timeout(timeout),
+            httpx2.AsyncClient(timeout=timeout) as client,
+            client.stream(
+                "POST",
+                config.completions_url,
+                headers={"Authorization": f"Bearer {config.api_key}"},
+                json=payload,
+            ) as response,
+        ):
+            response.raise_for_status()
+            return await response.aread()
+
+    try:
+        body = asyncio.run(read_completion())
     except httpx2.HTTPStatusError as error:
         if error.response.status_code == 429:
             raise ContractError(
@@ -326,19 +323,15 @@ def openai_compatible_reply(
         raise ContractError(
             503, "14", "Layanan LLM tidak tersedia, coba lagi nanti."
         ) from error
-    except httpx2.TimeoutException as error:
+    except (TimeoutError, httpx2.TimeoutException) as error:
         raise ContractError(503, "14", "Layanan LLM terlalu lama merespons.") from error
     except (httpx2.HTTPError, httpx2.StreamError, httpx2.InvalidURL, OSError) as error:
-        if expired.is_set():
-            raise ContractError(
-                503, "14", "Layanan LLM terlalu lama merespons."
-            ) from error
         raise ContractError(503, "14", "Layanan LLM belum dapat menjawab.") from error
-    if expired.is_set():
-        raise ContractError(503, "14", "Layanan LLM terlalu lama merespons.")
 
     try:
-        content = json.loads(body)["choices"][0]["message"]["content"] or ""
+        content = json.loads(body)["choices"][0]["message"]["content"]
+        if not isinstance(content, str):
+            raise TypeError("Expected a text completion")
     except (ValueError, TypeError, KeyError, IndexError) as error:
         raise ContractError(503, "14", "Layanan LLM belum dapat menjawab.") from error
     return strip_code_fence(content)
