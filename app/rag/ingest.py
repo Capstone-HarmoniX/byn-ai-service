@@ -9,8 +9,8 @@ from chromadb.errors import ChromaError
 from google.genai import errors
 
 from .chunking import RagDocument, split_document
-from .embeddings import Embedder, read_embedder
-from .vectorstore import COLLECTION, INDEX_READY_MARKER
+from .embeddings import TextEmbedder, read_embedder
+from .vectorstore import INDEX_READY_MARKER
 
 BATCH_SIZE = 16
 
@@ -30,7 +30,7 @@ def load_documents(folder: Path) -> list[RagDocument]:
     return documents
 
 
-def build_index(source: Path, index: Path, embedder: Embedder) -> int:
+def build_index(source: Path, index: Path, embedder: TextEmbedder) -> int:
     if index.exists():
         raise ValueError("Pilih folder output indeks baru.")
     documents = load_documents(source)
@@ -39,7 +39,7 @@ def build_index(source: Path, index: Path, embedder: Embedder) -> int:
     index.mkdir(parents=True)
     with closing(chromadb.PersistentClient(path=str(index.resolve()))) as client:
         collection = client.create_collection(
-            COLLECTION,
+            embedder.collection,
             embedding_function=None,
             configuration={"hnsw": {"space": "cosine"}},
         )
@@ -63,7 +63,10 @@ def main() -> None:
     args = parser.parse_args()
     embedder = read_embedder()
     if not embedder:
-        parser.exit(1, "Isi RAG_EMBEDDING_API_KEY untuk membuat indeks.\n")
+        parser.exit(
+            1,
+            "Isi RAG_EMBEDDING_PROVIDER=local, atau RAG_EMBEDDING_API_KEY untuk Gemini.\n",
+        )
     try:
         count = build_index(args.source, args.index, embedder)
     except (

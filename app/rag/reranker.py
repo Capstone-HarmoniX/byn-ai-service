@@ -29,7 +29,10 @@ TERM_WEIGHT = 0.15
 
 
 def rerank_documents(
-    question: str, candidates: list[tuple[RagDocument, float]], limit: int = 3
+    question: str,
+    candidates: list[tuple[RagDocument, float]],
+    limit: int = 3,
+    term_weight: float = TERM_WEIGHT,
 ) -> list[RagDocument]:
     query_terms = set(TOKEN.findall(question.casefold())) - STOP_WORDS
 
@@ -37,7 +40,7 @@ def rerank_documents(
         document, cosine_score = candidate
         terms = set(TOKEN.findall(document.text.casefold()))
         coverage = len(query_terms & terms) / max(1, len(query_terms))
-        return cosine_score + TERM_WEIGHT * coverage
+        return cosine_score + term_weight * coverage
 
     ranked = sorted(candidates, key=score, reverse=True)
     return [document for document, _ in ranked[:limit]]

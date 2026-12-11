@@ -206,9 +206,9 @@ Untuk kembali ke model sebelumnya, revert pull request model lalu deploy ulang. 
 
 1. DS menulis dokumen sesuai [panduan-dokumen-rag.md](panduan-dokumen-rag.md) dan mengirimnya lewat pull request ke `knowledge/byn/`.
 2. AI Engineer membuat indeks di folder baru dan menjalankan pertanyaan uji.
-3. Isi `RAG_EMBEDDING_API_KEY` dan `RAG_INDEX_PATH` di layanan, lalu jalankan ulang.
+3. Deploy ulang. Image Docker membuat indeks dari `knowledge/byn/` saat build dengan embedding lokal (`intfloat/multilingual-e5-small`), jadi tidak perlu key embedding atau disk persisten.
 
-Indeks tidak ikut ke image Docker. Di Render paket gratis, indeks perlu dibangun saat start atau disimpan di disk persisten. Selama itu belum ada, biarkan `RAG_INDEX_PATH` kosong dan chat berjalan tanpa RAG.
+Untuk menjalankan di laptop, isi `RAG_EMBEDDING_PROVIDER=local` dan `RAG_INDEX_PATH` dengan folder indeks yang dibuat lewat `python -m app.rag.ingest`. Isi `RAG_INDEX_PATH` kosong untuk chat tanpa RAG.
 
 ## 9. Batasan yang perlu diketahui
 
