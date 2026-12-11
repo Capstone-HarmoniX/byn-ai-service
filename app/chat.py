@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from .chat_models import MAX_ANSWER_LENGTH, ChatRequest, ChatResponse
 from .contracts import ApiResponse, ContractError, JsonRoute, check_service_key
 from .fallback import fallback_enabled, fallback_reply
-from .llm import ask_llm, read_llm_config
+from .llm import ask_llm, read_llm_chain
 
 logger = logging.getLogger(__name__)
 router = APIRouter(
@@ -50,7 +50,7 @@ def chat(payload: ChatRequest, request: Request) -> ApiResponse[ChatResponse]:
         if (
             fallback_enabled()
             and error.body.responseCode in {"14", "15"}
-            and read_llm_config() is not None
+            and read_llm_chain()
         ):
             reply = fallback_reply(payload)
         if reply is None:

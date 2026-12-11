@@ -104,10 +104,12 @@ Semua konfigurasi lewat environment variable. `.env` sudah ada di `.gitignore`, 
 | Variabel | Wajib | Fungsi |
 | --- | --- | --- |
 | `AI_SERVICE_API_KEY` | Ya | Key antar-layanan. Backend mengirimnya di header `X-API-Key`. |
-| `LLM_PROVIDER` | Tidak | `gemini` (default) atau `openai-compatible`. |
+| `LLM_PROVIDER` | Tidak | `gemini` (default), `openai`, `anthropic`, `openrouter`, atau `openai-compatible`. |
 | `LLM_API_KEY` | Ya untuk chat | Key provider LLM. |
-| `LLM_MODEL` | Tergantung | Wajib untuk `openai-compatible`. Opsional untuk Gemini. |
-| `LLM_BASE_URL` | Untuk `openai-compatible` | Misalnya `https://openrouter.ai/api/v1`. |
+| `LLM_MODEL` | Tergantung | Wajib selain Gemini. Opsional untuk Gemini. |
+| `LLM_BASE_URL` | Untuk `openai-compatible` | Misalnya `https://openrouter.ai/api/v1`. Opsional untuk `openai`, `anthropic`, dan `openrouter`. |
+| `LLM_FALLBACK_1_*` sampai `LLM_FALLBACK_3_*` | Tidak | LLM tambahan dengan akhiran `PROVIDER`, `API_KEY`, `MODEL`, dan `BASE_URL`. Lihat [Beberapa LLM sekaligus](#beberapa-llm-sekaligus). |
+| `LLM_STRATEGY` | Tidak | `fallback` (default) atau `round-robin`. |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Tidak | Nama lama untuk Gemini. Hanya dipakai saat provider `gemini`. |
 | `CHAT_FALLBACK` | Tidak | `true` untuk menjawab dari data saat LLM gagal. Mati secara default. |
 | `RAG_INDEX_PATH` | Tidak | Folder indeks ChromaDB. Kosong berarti chat tanpa RAG. |
@@ -195,13 +197,58 @@ Untuk `no_data` dan `out_of_scope`, layanan selalu memakai kalimat tetap dan men
 | `LLM_PROVIDER` | Konfigurasi |
 | --- | --- |
 | `gemini` (default) | `LLM_API_KEY`, `LLM_MODEL` opsional. [Google AI Studio](https://ai.google.dev/gemini-api/docs/generate-content/text-generation) |
-| `openai-compatible` | `LLM_API_KEY`, `LLM_MODEL`, dan `LLM_BASE_URL`. Provider dan model harus mendukung Chat Completions dengan respons JSON Schema. [Spesifikasi](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) |
+| `openai` | `LLM_API_KEY` dan `LLM_MODEL`. Alamat `https://api.openai.com/v1` dipakai otomatis. |
+| `anthropic` (Claude) | `LLM_API_KEY` dan `LLM_MODEL`, misalnya `claude-opus-5-5`. Alamat `https://api.anthropic.com/v1` dipakai otomatis. |
+| `openrouter` | `LLM_API_KEY` dan `LLM_MODEL`. Alamat `https://openrouter.ai/api/v1` dipakai otomatis. |
+| `openai-compatible` | `LLM_API_KEY`, `LLM_MODEL`, dan `LLM_BASE_URL`, untuk provider lain. Provider dan model harus mendukung Chat Completions dengan respons JSON Schema. [Spesifikasi](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) |
 
 ### OpenRouter dengan model gratis
 
-OpenRouter memakai format Chat Completions, jadi dipilih lewat `openai-compatible`. Buat key di [openrouter.ai/keys](https://openrouter.ai/keys), lalu isi `LLM_BASE_URL=https://openrouter.ai/api/v1` dan `LLM_MODEL` dengan model gratis.
+OpenRouter memakai format Chat Completions. Buat key di [openrouter.ai/keys](https://openrouter.ai/keys), lalu isi `LLM_PROVIDER=openrouter` dan `LLM_MODEL` dengan model gratis. Konfigurasi lama `LLM_PROVIDER=openai-compatible` dengan `LLM_BASE_URL=https://openrouter.ai/api/v1` tetap berjalan.
 
 Chatbot memakai respons JSON Schema, jadi model harus mendukung `structured_outputs`. Cek daftarnya di `https://openrouter.ai/api/v1/models`: pilih nama berakhiran `:free` dengan `structured_outputs` di `supported_parameters`. Model gratis punya kuota kecil, kadang lambat (3 sampai 29 detik pada uji kami), dan namanya bisa berubah. Cek lagi sebelum demo.
+
+### Beberapa LLM sekaligus
+
+Selain LLM utama, Anda bisa menambah sampai tiga LLM lain dari provider apa pun. Isi variabel dengan awalan `LLM_FALLBACK_<n>_` dan akhiran yang sama dengan LLM utama:
+
+```env
+# LLM utama: model gratis OpenRouter
+LLM_PROVIDER=openrouter
+LLM_MODEL=nvidia/nemotron-3.5-super-vl:free
+LLM_API_KEY=<key OpenRouter>
+
+# LLM 2: Gemini dengan key Google AI Studio
+LLM_FALLBACK_1_PROVIDER=gemini
+LLM_FALLBACK_1_API_KEY=<key Gemini>
+
+# LLM 3: OpenAI
+LLM_FALLBACK_2_PROVIDER=openai
+LLM_FALLBACK_2_MODEL=<nama model OpenAI>
+LLM_FALLBACK_2_API_KEY=<key OpenAI>
+
+# LLM 4: Claude
+LLM_FALLBACK_3_PROVIDER=anthropic
+LLM_FALLBACK_3_MODEL=claude-opus-5-5
+LLM_FALLBACK_3_API_KEY=<key Anthropic>
+
+# fallback (default) atau round-robin
+LLM_STRATEGY=round-robin
+```
+
+| `LLM_STRATEGY` | Cara kerja |
+| --- | --- |
+| `fallback` (default) | Setiap pertanyaan dimulai dari LLM utama. LLM berikutnya hanya dicoba jika LLM sebelumnya gagal. |
+| `round-robin` | Pertanyaan pertama dimulai dari LLM 1, pertanyaan kedua dari LLM 2, dan seterusnya bergiliran, sehingga kuota terbagi rata. Jika LLM yang mendapat giliran gagal, LLM lain tetap dicoba sebagai cadangan. |
+
+- LLM dianggap gagal jika kuotanya habis, timeout, error, atau membalas di luar format.
+- Seluruh percobaan dibatasi 25 detik karena backend Next.js memutus panggilan chat setelah 30 detik. Setiap LLM sebelum yang terakhir mendapat paling lama 10 detik, dan LLM terakhir mendapat sisa waktunya.
+- Giliran round robin dihitung per proses. Jika layanan berjalan dengan beberapa worker, setiap worker punya giliran sendiri.
+- Log mencatat LLM yang gagal beserta kodenya, dan LLM yang akhirnya menjawab. Key tidak pernah ditulis ke log.
+- Panjang jawaban tidak dikirim di JSON Schema ke provider selain Gemini karena Claude menolaknya. Batas panjang tetap dicek oleh layanan setelah jawaban diterima.
+- Untuk provider selain Gemini, layanan meminta `stream: false`, menuliskan schema jawaban di instruksi sistem, dan membuang pembungkus ```` ```json ```` jika ada. Ini agar proxy lokal yang mengabaikan `response_format` tetap bisa dipakai.
+- `GEMINI_API_KEY` dan `GEMINI_MODEL` hanya berlaku untuk LLM utama.
+- Jika semua LLM gagal, `CHAT_FALLBACK` di bawah tetap berlaku.
 
 ### Jawaban cadangan saat LLM gagal
 
