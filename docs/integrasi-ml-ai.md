@@ -79,7 +79,7 @@ Panggilan antarlayanan ke `POST /api/v1/predict/stock/weekly` memakai `Content-T
 
 - Backend menjumlahkan `order_items.qty_dus` per produk dari pesanan yang belum dibatalkan, berdasarkan `orders.order_date` dan minggu Senin–Minggu di Asia/Jakarta. Kirim empat minggu kalender yang sudah lengkap, dari yang terlama ke yang terbaru, termasuk 0 untuk minggu yang memang tanpa pesanan.
 - `historyWeekEnd` adalah Minggu terakhir yang lengkap. `forecastWeekStart` adalah Senin setelahnya atau satu minggu kemudian. `horizonWeeks` menerima 1 atau 2, dengan maksimal 50 UUID produk unik per request.
-- Model joblib menerima empat lag mingguan dan memprediksi satu minggu. Untuk minggu berikutnya, layanan memasukkan hasil prediksi sebelumnya sebagai lag. Jika ada satu minggu di antara riwayat dan awal horizon, prediksi untuk minggu tersebut dipakai sebagai lag dan tidak ikut dijumlahkan. Respons mengembalikan total dus sepanjang horizon, dibulatkan ke atas.
+- Model joblib menerima empat lag mingguan. Untuk model `horizonMode: "single_horizon"`, layanan memprediksi satu minggu lalu memasukkan hasil prediksi sebelumnya sebagai lag untuk minggu berikutnya dan membulatkan total horizon ke atas (`math.ceil`). Untuk model `horizonMode: "pooled_two_week"` (model aktif `stock_forecast_pooled_huber`), minggu +1 (`h2=0`) dan minggu +2 (`h2=1`) diprediksi langsung tanpa memakai hasil prediksi minggu +1 sebagai lag; hanya bila `forecastWeekStart` mulai satu minggu setelah `historyWeekEnd` dengan `horizonWeeks: 2` (membutuhkan minggu +3), layanan menggeser satu langkah dengan `h2=1`, dan hasil dibulatkan ke bilangan bulat terdekat (`round()`) demi parity dengan notebook.
 
 Respons sukses memakai envelope `responseCode: "00"`. `data` memuat `modelName`, `modelVersion`, `forecastWeekStart`, `horizonWeeks`, dan `predictions[]` berisi `productId` dan `predictedDemandDus`.
 
@@ -206,9 +206,9 @@ Untuk kembali ke model sebelumnya, revert pull request model lalu deploy ulang. 
 
 1. DS menulis dokumen sesuai [panduan-dokumen-rag.md](panduan-dokumen-rag.md) dan mengirimnya lewat pull request ke `knowledge/byn/`.
 2. AI Engineer membuat indeks di folder baru dan menjalankan pertanyaan uji.
-3. Isi `RAG_EMBEDDING_API_KEY` dan `RAG_INDEX_PATH` di layanan, lalu jalankan ulang.
+3. Deploy ulang. Image Docker membuat indeks dari `knowledge/byn/` saat build dengan embedding lokal (`intfloat/multilingual-e5-small`), jadi tidak perlu key embedding atau disk persisten.
 
-Indeks tidak ikut ke image Docker. Di Render paket gratis, indeks perlu dibangun saat start atau disimpan di disk persisten. Selama itu belum ada, biarkan `RAG_INDEX_PATH` kosong dan chat berjalan tanpa RAG.
+Untuk menjalankan di laptop, isi `RAG_EMBEDDING_PROVIDER=local` dan `RAG_INDEX_PATH` dengan folder indeks yang dibuat lewat `python -m app.rag.ingest`. Isi `RAG_INDEX_PATH` kosong untuk chat tanpa RAG.
 
 ## 9. Batasan yang perlu diketahui
 

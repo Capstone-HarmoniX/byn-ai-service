@@ -20,6 +20,11 @@ def split_document(
 
     chunks = []
     for section in HEADING.split(text):
+        heading, _, body = section.strip().partition("\n")
+        if heading.startswith("#") and not body.strip():
+            # A heading with no text under it (such as the document title) only
+            # takes a search slot away from a section that answers something.
+            continue
         section = " ".join(section.split())
         while len(section) > chunk_size:
             end = section.rfind(" ", 0, chunk_size + 1)

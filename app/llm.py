@@ -42,10 +42,18 @@ RAG_INSTRUCTION = (
     "Pertahankan penanda simulasi pada dokumen contoh. "
     "Akhiri dengan isi jawaban saja. Nama sumber ditambahkan oleh layanan."
 )
+# Procedural questions, formal or casual. Used with .match(), so the first
+# branch must open the question and the second may appear anywhere in it.
 GUIDANCE_QUESTION = re.compile(
-    r"^(?:apa (?:arti|maksud|definisi|yang harus dilakukan)|apa itu|"
-    r"bagaimana (?:cara|langkah|membaca|melakukan|memeriksa|mengecek|menghitung)|"
-    r"cara|langkah|panduan|prosedur|jelaskan (?:arti|pengertian|cara|prosedur))\b",
+    r"(?:(?:tolong|mohon|min|kak|bang|pak|bu),?\s+)?"
+    r"(?:apa (?:arti|maksud|definisi|yang (?:harus |perlu )?(?:di)?lakukan)|"
+    r"apa(?: sih)? itu|"
+    r"(?:bagaimana|gimana|gmn|bgmn) (?:cara|langkah|membaca|baca|melakukan|"
+    r"memeriksa|periksa|mengecek|cek|menghitung|hitung|mencatat|catat|mengubah|ubah)|"
+    r"kenapa|mengapa|maksud(?:nya)?|arti(?:nya)?|"
+    r"cara|langkah|panduan|prosedur|jelaskan (?:arti|pengertian|cara|prosedur))\b"
+    r"|.*\b(?:itu apa|artinya apa|maksudnya apa|caranya|harus (?:apa|ngapain)|"
+    r"perlu (?:apa|ngapain))\b",
     re.IGNORECASE,
 )
 QUANTITY_QUESTION = re.compile(r"\bberapa\b", re.IGNORECASE)
