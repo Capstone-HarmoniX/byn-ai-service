@@ -12,7 +12,8 @@ import httpx
 import httpx2
 from fastapi.testclient import TestClient
 
-from app.llm import GUIDANCE_QUESTION, QUANTITY_QUESTION
+from app.contracts import ContractError
+from app.llm import should_search_documents
 from app.main import app
 from app.rag.chunking import RagDocument, split_document
 from app.rag.embeddings import DIMENSIONS, Embedder
@@ -105,24 +106,24 @@ class RagPipelineTests(unittest.TestCase):
             "kalau stok kritis harus apa?",
             "Apa sih itu bon tertua?",
             "Apa yang perlu dilakukan kalau stok habis?",
+            "Berapa lama tempo pembayaran bon?",
+            "Kapan bon TOKO-001 jatuh tempo?",
         ]
         live_or_general = [
             "Gimana kondisinya?",
             "Toko mana yang masih bon?",
             "Siapa presiden Indonesia?",
             "Total penjualan minggu ini?",
-            "Kapan bon TOKO-001 jatuh tempo?",
+            "Berapa stok air mineral?",
+            "Berapa total bon?",
+            "gimana cara hitung berapa stok?",
         ]
         for question in procedural:
             with self.subTest(question=question):
-                self.assertIsNotNone(GUIDANCE_QUESTION.match(question))
+                self.assertTrue(should_search_documents(question))
         for question in live_or_general:
             with self.subTest(question=question):
-                self.assertIsNone(GUIDANCE_QUESTION.match(question))
-        # Quantity questions still skip documents even when phrased as guidance.
-        self.assertIsNotNone(
-            QUANTITY_QUESTION.search("gimana cara hitung berapa stok?")
-        )
+                self.assertFalse(should_search_documents(question))
 
     def test_headings_without_text_are_not_indexed(self):
         body = "# Panduan BYN\n\n## Apa arti bon?\nPembayaran tempo.\n## Kosong\n"
@@ -229,9 +230,77 @@ class RagChatTests(unittest.TestCase):
                 }
                 with patch("app.gemini.generate_reply", return_value=json.dumps(reply)):
                     response = self.post_chat()
-                self.assertEqual(response.status_code, 200)
-                self.assertEqual(response.json()["data"]["answerType"], "no_data")
-                self.assertNotIn("Sumber:", response.json()["data"]["answer"])
+                self.assertEqual(response.status_code, 200, response.text)
+                data = response.json()["data"]
+                self.assertEqual(data["answerType"], "data")
+                self.assertIn("ambang peringatan", data["answer"])
+                self.assertIn("Sumber: panduan-simulasi.md", data["answer"])
+                self.assertNotIn("referensi tidak valid", data["answer"])
+
+    def test_model_refusal_uses_the_retrieved_document(self):
+        for reply in (
+            {
+                "intent": "lainnya",
+                "answerType": "out_of_scope",
+                "answer": "Tidak bisa membantu.",
+                "referenceId": None,
+            },
+            {
+                "intent": "stok",
+                "answerType": "no_data",
+                "answer": "Data tidak ada.",
+                "referenceId": None,
+            },
+        ):
+            with self.subTest(answer_type=reply["answerType"]):
+                with patch("app.gemini.generate_reply", return_value=json.dumps(reply)):
+                    response = self.post_chat()
+                self.assertEqual(response.status_code, 200, response.text)
+                data = response.json()["data"]
+                self.assertEqual(data["answerType"], "data")
+                self.assertEqual(data["intent"], "stok")
+                self.assertIn("ambang peringatan", data["answer"])
+                self.assertIn("Sumber: panduan-simulasi.md", data["answer"])
+                self.assertNotIn(reply["answer"], data["answer"])
+
+    def test_policy_question_searches_documents(self):
+        reply = {
+            "intent": "pembayaran",
+            "answerType": "data",
+            "answer": "Tempo bon dua minggu.",
+            "referenceId": 1,
+        }
+        with patch(
+            "app.gemini.generate_reply", return_value=json.dumps(reply)
+        ) as generate:
+            response = self.post_chat("Berapa lama tempo pembayaran bon?")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn("Sumber:", response.json()["data"]["answer"])
+        self.assertIn("documents", json.loads(generate.call_args.kwargs["prompt"]))
+
+    def test_llm_outage_answers_procedural_question_from_document(self):
+        with patch(
+            "app.gemini.generate_reply",
+            side_effect=ContractError(503, "14", "down"),
+        ):
+            response = self.post_chat()
+        self.assertEqual(response.status_code, 200, response.text)
+        data = response.json()["data"]
+        self.assertEqual(data["answerType"], "data")
+        self.assertIn("ambang peringatan", data["answer"])
+        self.assertIn("Sumber: panduan-simulasi.md", data["answer"])
+        self.assertNotIn("tidak tersedia", data["answer"])
+
+    def test_unconfigured_llm_is_not_hidden_by_a_document(self):
+        with patch.dict(os.environ, {"LLM_API_KEY": "", "GEMINI_API_KEY": ""}):
+            response = self.post_chat()
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["responseCode"], "14")
+
+    def test_health_reports_open_rag_index(self):
+        response = self.client.get("/api/v1/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["data"]["ragLoaded"])
 
     def test_live_quantity_question_cannot_use_documents_as_data(self):
         def generate(**kwargs):

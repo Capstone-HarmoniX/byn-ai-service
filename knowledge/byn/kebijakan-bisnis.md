@@ -4,7 +4,9 @@
 Tempo pembayaran bon pelanggan adalah 2 minggu. Ketentuan ini mengikuti siklus pemesanan rutin pelanggan BYN yang berlangsung setiap dua minggu. Pelanggan diharapkan menyelesaikan pembayaran bon dalam periode tempo tersebut.
 
 ## Bagaimana BYN menentukan kebutuhan restock pelanggan?
-BYN tidak menetapkan satu angka stok minimum yang berlaku untuk seluruh produk dan pelanggan dalam kegiatan operasionalnya. Sales memperkirakan apakah persediaan pelanggan masih mencukupi kebutuhan hingga pemesanan rutin berikutnya, yaitu sekitar 2 minggu. Jika stok diperkirakan masih cukup, pengiriman ditahan terlebih dahulu. Jika stok diperkirakan kurang, sales menambahkan barang secukupnya agar kebutuhan pelanggan terpenuhi tanpa menyebabkan penumpukan stok.
+Sales memperkirakan apakah persediaan di toko pelanggan masih cukup sampai pemesanan rutin berikutnya, sekitar 2 minggu. Jika perkiraan sales masih cukup, pengiriman ditahan. Jika kurang, sales menambahkan barang secukupnya supaya stok pelanggan tidak menumpuk.
+
+Perkiraan itu untuk toko pelanggan. Itu bukan pengganti stok minimum di aplikasi. Di aplikasi, setiap produk punya angka stok minimum sendiri dalam dus.
 
 ## Apa yang dilakukan jika stok pelanggan masih mencukupi?
 Jika berdasarkan perkiraan sales stok pelanggan masih mencukupi kebutuhan hingga periode pemesanan berikutnya, pengiriman ditahan terlebih dahulu. Langkah ini dilakukan agar persediaan pelanggan tidak menumpuk.
@@ -13,4 +15,8 @@ Jika berdasarkan perkiraan sales stok pelanggan masih mencukupi kebutuhan hingga
 Jika stok pelanggan diperkirakan tidak cukup untuk memenuhi kebutuhan hingga pemesanan rutin berikutnya, sales menambahkan barang secukupnya. Jumlah tambahan disesuaikan dengan perkiraan kebutuhan pelanggan agar persediaan tetap terkendali dan tidak berlebihan.
 
 ## Bagaimana menentukan stok minimum produk di aplikasi?
-Stok minimum ditentukan ketika pengguna menambahkan produk ke aplikasi melalui kolom Stok Minimum (dus). Nilainya dapat disesuaikan untuk setiap produk berdasarkan kebutuhan pengelolaan persediaan. Nilai tersebut digunakan sebagai acuan sistem dalam mengidentifikasi produk yang perlu diperhatikan stoknya.
+Stok minimum diisi saat menambah produk, pada kolom Stok Minimum (dus), dan bisa diubah untuk setiap produk. Aplikasi memakai angka itu untuk status stok gudang:
+
+- kritis, jika stok tercatat berada di bawah stok minimum
+- menipis, jika stok tercatat berada di bawah perkiraan kebutuhan ditambah stok minimum
+- aman, jika stok tercatat sudah mencapai perkiraan kebutuhan ditambah stok minimum

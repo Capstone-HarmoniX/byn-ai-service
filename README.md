@@ -28,7 +28,7 @@ Tim A26-CS018, Asah 2026. API mengikuti bagian 4.1 sampai 4.3 dari API Contract 
 | Health check | `GET /api/v1/health` | Berjalan |
 | AI Business Assistant | `POST /api/v1/chat` | Berjalan dengan LLM sungguhan (Gemini atau provider OpenAI-compatible seperti OpenRouter). Jawaban cadangan saat LLM gagal tersedia. |
 | Prediksi kebutuhan stok | `POST /api/v1/predict/stock` | Berjalan dengan model **`stock_forecast_pooled_huber`** v1.0.0 (`modelLoaded: true`) saat rentang tanggal riwayat (`covers_weeks`) setiap produk minimal 28 hari kalender; jika salah satu produk di request memiliki rentang < 28 hari atau model gagal dimuat/memprediksi, seluruh produk dalam request memakai **baseline** 28 hari (masih dilatih pada data simulasi FMCG). |
-| RAG dokumen panduan | bagian dari `/api/v1/chat` | Kode siap. Baru ada dokumen contoh di `knowledge/demo/`. Dokumen BYN menunggu tim Data Science. |
+| RAG dokumen panduan | bagian dari `/api/v1/chat` | Berjalan. Dokumen BYN ada di `knowledge/byn/` dan diindeks saat build Docker. `knowledge/demo/` hanya contoh. |
 
 Hasil uji dengan LLM sungguhan ada di [docs/uji-chatbot.md](docs/uji-chatbot.md).
 
@@ -132,7 +132,7 @@ Semua respons memakai amplop yang sama. `data` bernilai `null` saat gagal.
 
 | Endpoint | Fungsi |
 | --- | --- |
-| `GET /api/v1/health` | Mengembalikan `status`, `modelLoaded`, dan `llmConfigured`. Tidak memakai key. |
+| `GET /api/v1/health` | Mengembalikan `status`, `modelLoaded`, `llmConfigured`, dan `ragLoaded`. Tidak memakai key. |
 | `POST /api/v1/chat` | Menjawab pertanyaan owner dari data yang dikirim. |
 | `POST /api/v1/predict/stock` | Memprediksi kebutuhan stok untuk 1 sampai 30 hari. |
 

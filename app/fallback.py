@@ -129,6 +129,24 @@ ANSWERS = {
 }
 
 
+def condition_question(question: str) -> bool:
+    return re.search(r"\bkondisi(?:nya)?\b", question, re.IGNORECASE) is not None
+
+
+def condition_reply(payload: ChatRequest) -> ChatReply | None:
+    """Summary of whatever context is present, without the outage note."""
+    parts: list[str] = []
+    intent: Intent | None = None
+    for name in ("stok", "penjualan", "pembayaran"):
+        text = ANSWERS[name](payload)
+        if text:
+            parts.append(text)
+            intent = intent or name
+    if intent is None:
+        return None
+    return ChatReply(intent=intent, answerType="data", answer=" ".join(parts))
+
+
 def fallback_reply(payload: ChatRequest) -> ChatReply | None:
     matched: list[Intent] = [
         intent for intent, pattern in TOPICS.items() if pattern.search(payload.question)

@@ -52,6 +52,7 @@ class HealthStatus(BaseModel):
     status: Literal["ok"] = "ok"
     modelLoaded: bool
     llmConfigured: bool
+    ragLoaded: bool
 
 
 @app.exception_handler(ContractError)
@@ -98,5 +99,6 @@ async def service_health(request: Request) -> ApiResponse[HealthStatus]:
         data=HealthStatus(
             modelLoaded=getattr(request.app.state, "forecast", None) is not None,
             llmConfigured=bool(read_llm_chain()),
+            ragLoaded=getattr(request.app.state, "rag", None) is not None,
         ),
     )
