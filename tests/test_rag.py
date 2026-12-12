@@ -263,6 +263,69 @@ class RagChatTests(unittest.TestCase):
                 self.assertIn("Sumber: panduan-simulasi.md", data["answer"])
                 self.assertNotIn(reply["answer"], data["answer"])
 
+    def test_refused_guide_uses_cited_passage_and_infers_intent(self):
+        passages = [
+            RagDocument("penjualan.md", "Periode ringkasan menunjukkan tanggal awal."),
+            RagDocument("bon.md", "Tempo pembayaran bon adalah 2 minggu."),
+        ]
+        cases = (
+            ("Bagaimana cara membaca penjualan?", "penjualan"),
+            ("Kapan bon jatuh tempo?", "pembayaran"),
+            ("Bagaimana cara mencatat pesanan?", "lainnya"),
+        )
+        for question, intent in cases:
+            reply = {
+                "intent": "lainnya",
+                "answerType": "out_of_scope",
+                "answer": "Tidak bisa.",
+                "referenceId": 2,
+            }
+            with (
+                self.subTest(question=question),
+                patch.object(RagIndex, "search", return_value=passages),
+                patch("app.gemini.generate_reply", return_value=json.dumps(reply)),
+            ):
+                response = self.post_chat(question)
+            self.assertEqual(response.status_code, 200, response.text)
+            data = response.json()["data"]
+            self.assertEqual(data["intent"], intent)
+            self.assertEqual(data["answerType"], "data")
+            self.assertIn("2 minggu", data["answer"])
+            self.assertIn("Sumber: bon.md", data["answer"])
+            self.assertNotIn("Tidak bisa.", data["answer"])
+
+    def test_data_answer_without_a_citation_is_kept(self):
+        reply = {
+            "intent": "stok",
+            "answerType": "data",
+            "answer": "Stok Produk A 35 dus.",
+            "referenceId": None,
+        }
+        body = {
+            **PAYLOAD,
+            "question": "Apa arti stok minimum?",
+            "context": {
+                "stock": [
+                    {
+                        "productId": "PRD-A",
+                        "productName": "Produk A",
+                        "stockDus": 35,
+                        "minStockDus": 10,
+                    }
+                ]
+            },
+        }
+        with patch("app.gemini.generate_reply", return_value=json.dumps(reply)):
+            response = self.client.post(
+                "/api/v1/chat",
+                json=body,
+                headers={"X-API-Key": "chat-test-key"},
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        data = response.json()["data"]
+        self.assertEqual(data["answer"], "Stok Produk A 35 dus.")
+        self.assertNotIn("Sumber:", data["answer"])
+
     def test_policy_question_searches_documents(self):
         reply = {
             "intent": "pembayaran",
