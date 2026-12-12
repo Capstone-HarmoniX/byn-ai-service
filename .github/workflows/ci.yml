@@ -23,6 +23,8 @@ jobs:
       - run: uv sync --locked
       - run: uv run --locked ruff check app tests
       - run: uv run --locked ruff format --check app tests
+      - name: Download local embedding model
+        run: uv run --locked python -c "from app.rag.embeddings import LocalEmbedder; LocalEmbedder().load()"
       - run: uv run --locked coverage run -m unittest discover -s tests -v
       - name: Coverage report
         run: |

@@ -234,6 +234,8 @@ class LocalModelRetrievalTests(unittest.TestCase):
                 "Cara membaca prediksi stok di dashboard": "dengan prediksi permintaan",
                 "Bagaimana cara mencatat pelunasan bon?": "mengubah bon menjadi lunas",
                 "Kenapa stok di aplikasi beda dengan di gudang?": "bisa berbeda",
+                "Berapa lama tempo pembayaran bon?": "2 minggu",
+                "Kapan bon jatuh tempo?": "2 minggu",
             }
             for question, section in cases.items():
                 with self.subTest(question=question):

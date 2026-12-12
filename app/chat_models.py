@@ -11,6 +11,7 @@ from pydantic import (
     model_validator,
 )
 
+MAX_CONTEXT_ITEMS = 50
 Quantity = Annotated[int, Field(strict=True, ge=0)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 MAX_ANSWER_LENGTH = 2000
@@ -58,7 +59,7 @@ class SalesSummary(ChatInput):
     periodStart: CalendarDate
     periodEnd: CalendarDate
     totalDus: Quantity
-    topProducts: list[TopProduct]
+    topProducts: Annotated[list[TopProduct], Field(max_length=MAX_CONTEXT_ITEMS)]
 
     @model_validator(mode="after")
     def validate_period(self) -> Self:
@@ -68,8 +69,10 @@ class SalesSummary(ChatInput):
 
 
 class ChatContext(ChatInput):
-    stock: list[StockItem] | None = None
-    receivables: list[Receivable] | None = None
+    stock: Annotated[list[StockItem], Field(max_length=MAX_CONTEXT_ITEMS)] | None = None
+    receivables: (
+        Annotated[list[Receivable], Field(max_length=MAX_CONTEXT_ITEMS)] | None
+    ) = None
     salesSummary: SalesSummary | None = None
 
     @model_validator(mode="after")

@@ -14,8 +14,15 @@ import httpx2
 from pydantic import ValidationError
 
 from . import gemini
-from .chat_models import ChatReply, ChatRequest, GroundedReply
+from .chat_models import (
+    MAX_ANSWER_LENGTH,
+    ChatReply,
+    ChatRequest,
+    GroundedReply,
+    Intent,
+)
 from .contracts import ContractError
+from .rag.chunking import RagDocument
 from .rag.vectorstore import RagIndex
 
 logger = logging.getLogger(__name__)
@@ -57,7 +64,19 @@ GUIDANCE_QUESTION = re.compile(
     r"perlu (?:apa|ngapain))\b",
     re.IGNORECASE,
 )
-QUANTITY_QUESTION = re.compile(r"\bberapa\b", re.IGNORECASE)
+# Duration and due-date rules live in the guides. A bare "berapa" does not.
+POLICY_QUESTION = re.compile(
+    r"\bberapa lama\b|\bjatuh tempo\b|\btempo pembayaran\b|\btempo bon\b"
+    r"|\bkapan\b.{0,60}\btempo\b",
+    re.IGNORECASE | re.DOTALL,
+)
+# Current figures (stock, sales, receivables) must come from context, not guides.
+# "berapa lama" stays a policy question.
+LIVE_QUANTITY_QUESTION = re.compile(
+    r"\bberapa\b(?!\s+lama\b).{0,80}\b(?:stok|stock|dus|penjualan|terjual|omzet|total|nominal|bon|piutang|rupiah|rp)\b"
+    r"|\b(?:stok|stock|dus|penjualan|terjual|omzet|total|nominal|bon|piutang)\b.{0,80}\bberapa\b(?!\s+lama\b)",
+    re.IGNORECASE | re.DOTALL,
+)
 CODE_FENCE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL)
 
 # Backup providers are read from LLM_FALLBACK_1_* to LLM_FALLBACK_<n>_*.
@@ -159,21 +178,54 @@ def order_chain(chain: list[LLMConfig], strategy: str) -> list[LLMConfig]:
     return chain[start:] + chain[:start]
 
 
+def should_search_documents(question: str) -> bool:
+    """Procedural and policy questions search the guides. Live figures do not."""
+    if LIVE_QUANTITY_QUESTION.search(question):
+        return False
+    return bool(GUIDANCE_QUESTION.match(question) or POLICY_QUESTION.search(question))
+
+
+def topic_intent(question: str) -> Intent:
+    if re.search(
+        r"\b(?:stok|stock|persediaan|minimum|gudang)\b", question, re.IGNORECASE
+    ):
+        return "stok"
+    if re.search(r"\b(?:jual|penjualan|terjual|omzet)\b", question, re.IGNORECASE):
+        return "penjualan"
+    if re.search(
+        r"\b(?:bon|bayar|tempo|piutang|lunas|tagih)\b", question, re.IGNORECASE
+    ):
+        return "pembayaran"
+    return "lainnya"
+
+
+def matching_documents(question: str, rag: RagIndex | None) -> list[RagDocument]:
+    if rag is None or not should_search_documents(question):
+        return []
+    return rag.search(question)
+
+
+def _document_reply(
+    question: str, reply: ChatReply, document: RagDocument
+) -> ChatReply:
+    intent: Intent = (
+        reply.intent
+        if reply.intent in {"stok", "penjualan", "pembayaran"}
+        else topic_intent(question)
+    )
+    text = document.text.strip()[:MAX_ANSWER_LENGTH].rstrip()
+    return ChatReply(intent=intent, answerType="data", answer=text)
+
+
 def ask_llm(
     payload: ChatRequest, rag: RagIndex | None = None
-) -> tuple[ChatReply, str | None]:
+) -> tuple[ChatReply, RagDocument | None]:
     chain = order_chain(read_llm_chain(), read_strategy())
     if not chain:
         raise ContractError(503, "14", "Layanan LLM belum dikonfigurasi.")
 
     context = payload.model_dump(mode="json", exclude={"sessionId"}, exclude_none=True)
-    documents = []
-    if (
-        rag
-        and GUIDANCE_QUESTION.match(payload.question)
-        and not QUANTITY_QUESTION.search(payload.question)
-    ):
-        documents = rag.search(payload.question)
+    documents = matching_documents(payload.question, rag)
     instruction = SYSTEM_INSTRUCTION
     schema: type[ChatReply] = ChatReply
     if documents:
@@ -185,12 +237,29 @@ def ask_llm(
     prompt = json.dumps(context, ensure_ascii=False)
 
     reply = ask_chain(chain, prompt, instruction, schema)
+    if not documents:
+        return reply, None
+
+    cited: RagDocument | None = None
+    invalid_reference = False
     if isinstance(reply, GroundedReply) and reply.referenceId is not None:
-        if not 1 <= reply.referenceId <= len(documents):
-            return ChatReply(
-                intent=reply.intent, answerType="no_data", answer=reply.answer
-            ), None
-        return reply, documents[reply.referenceId - 1].source
+        if 1 <= reply.referenceId <= len(documents):
+            cited = documents[reply.referenceId - 1]
+        else:
+            invalid_reference = True
+    refused = (
+        invalid_reference
+        or reply.intent == "lainnya"
+        or reply.answerType in {"no_data", "out_of_scope"}
+    )
+    if refused:
+        # The model declined, or cited an id that was not retrieved. The passage
+        # already passed the score threshold, so answer from that text.
+        return _document_reply(payload.question, reply, cited or documents[0]), (
+            cited or documents[0]
+        )
+    if cited is not None and reply.answerType == "data":
+        return reply, cited
     return reply, None
 
 

@@ -72,7 +72,12 @@ class ChatContractTests(unittest.TestCase):
             {
                 "responseMessage": "Layanan aktif.",
                 "responseCode": "00",
-                "data": {"status": "ok", "modelLoaded": False, "llmConfigured": False},
+                "data": {
+                    "status": "ok",
+                    "modelLoaded": False,
+                    "llmConfigured": False,
+                    "ragLoaded": False,
+                },
             },
         )
         with patch.dict(os.environ, {"GEMINI_API_KEY": "provider-key"}):
@@ -110,6 +115,24 @@ class ChatContractTests(unittest.TestCase):
         headers = HEADERS | {"Content-Type": "application/json; charset=utf-8"}
         self.assert_api_error(
             self.client.post(CHAT, content="{", headers=headers), 400, "12"
+        )
+        too_many = [
+            {
+                "productId": f"P{index}",
+                "productName": "Produk",
+                "stockDus": 1,
+                "minStockDus": 0,
+            }
+            for index in range(51)
+        ]
+        self.assert_api_error(
+            self.client.post(
+                CHAT,
+                json=PAYLOAD | {"context": {"stock": too_many}},
+                headers=HEADERS,
+            ),
+            400,
+            "12",
         )
 
     def test_preserves_session_and_sends_only_question_and_context_to_gemini(self):
@@ -228,7 +251,41 @@ class ChatContractTests(unittest.TestCase):
             )
             post.assert_not_called()
 
-    def call_with_mock_gemini(self, respond):
+    def test_general_condition_is_summarized_when_the_model_refuses(self):
+        payload = {
+            "sessionId": PAYLOAD["sessionId"],
+            "question": "Gimana kondisinya?",
+            "context": {
+                "stock": [
+                    {
+                        "productId": "PRD-A",
+                        "productName": "Produk A",
+                        "stockDus": 35,
+                        "minStockDus": 10,
+                    }
+                ],
+                "receivables": PAYLOAD["context"]["receivables"],
+            },
+        }
+        reply = gemini_result("lainnya", "out_of_scope", "Di luar cakupan.")
+        response = self.call_with_mock_gemini(lambda _request: reply, payload)
+        self.assertEqual(response.status_code, 200, response.text)
+        data = response.json()["data"]
+        self.assertEqual(data["answerType"], "data")
+        self.assertIn("Produk A", data["answer"])
+        self.assertIn("35 dus", data["answer"])
+        self.assertIn("TOKO-001", data["answer"])
+        self.assertNotIn("Di luar cakupan", data["answer"])
+        self.assertNotIn("bisa membantu menjawab", data["answer"])
+
+        empty = self.call_with_mock_gemini(
+            lambda _request: reply,
+            payload | {"context": {"stock": []}},
+        )
+        self.assertEqual(empty.status_code, 200, empty.text)
+        self.assertEqual(empty.json()["data"]["answerType"], "no_data")
+
+    def call_with_mock_gemini(self, respond, payload=None):
         with httpx2.Client(transport=httpx2.MockTransport(respond)) as transport_client:
             provider = genai.Client(
                 api_key="test-provider-key",
@@ -243,4 +300,4 @@ class ChatContractTests(unittest.TestCase):
                 patch.dict(os.environ, {"GEMINI_API_KEY": "test-provider-key"}),
                 patch("app.gemini.genai.Client", return_value=provider),
             ):
-                return self.client.post(CHAT, json=PAYLOAD, headers=HEADERS)
+                return self.client.post(CHAT, json=payload or PAYLOAD, headers=HEADERS)
