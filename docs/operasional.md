@@ -127,7 +127,7 @@ uv run --locked coverage run -m unittest discover -s tests
 uv run --locked coverage report
 ```
 
-GitHub Actions menjalankan ruff, tes dengan coverage, dan build image Docker pada push dan pull request. Job Docker juga memeriksa `/api/v1/health` pada container yang berjalan. Laporan coverage tampil di ringkasan job dan diunggah ke [Codecov](https://app.codecov.io/gh/Capstone-HarmoniX/byn-ai-service) lewat OIDC, jadi repo tidak menyimpan `CODECOV_TOKEN`. Upload berhasil jika Codecov GitHub App terpasang untuk repo ini. Status Codecov bersifat informasi dan tidak menggagalkan PR.
+GitHub Actions menjalankan ruff, evaluasi offline, tes dengan coverage, dan build image Docker pada push dan pull request. Job Docker juga memeriksa status layanan dan akses Swagger di container demo dan production. Laporan coverage tampil di ringkasan job dan diunggah oleh job terpisah ke [Codecov](https://app.codecov.io/gh/Capstone-HarmoniX/byn-ai-service) lewat OIDC, jadi repo tidak menyimpan `CODECOV_TOKEN`. Upload berhasil jika Codecov GitHub App terpasang untuk repo ini. Status Codecov bersifat informasi dan tidak menggagalkan PR.
 
 Tes memakai simulasi provider LLM tanpa API key. Tes embedding lokal memakai model asli bila sudah tersimpan di cache.
 
@@ -147,12 +147,30 @@ Lihat [perbandingan konfigurasi dan hasil evaluasi](../README.md#pencarian-pandu
 
 ```powershell
 docker build -t byn-ai-service .
-docker run --rm -p 8000:8000 --env-file .env byn-ai-service
+docker run --rm -p 127.0.0.1:8000:8000 --env-file .env -e APP_ENV=demo -e ENABLE_DOCS=true byn-ai-service
 ```
+
+### Konfigurasi production
+
+| Mode | Swagger, ReDoc dan OpenAPI | Status detail | Model prediksi saat startup |
+| --- | --- | --- | --- |
+| `development` (default dari source) | Aktif | Publik | Baseline jika model gagal dimuat |
+| `demo` (Blueprint Render Asah) | Aktif | Publik | Wajib cocok dengan SHA-256 di repo |
+| `production` (default image Docker) | Nonaktif | Wajib `X-API-Key` | Wajib cocok dengan SHA-256 di repo |
+
+1. Tetapkan `APP_ENV=production` secara eksplisit di platform. File `.env.example` memakai development dan dapat menimpa default Docker. Biarkan `ENABLE_DOCS` kosong untuk mengikuti mode, atau isi `false`. Nilai `true` memublikasikan `/docs`, `/redoc`, dan `/openapi.json`. Autentikasi endpoint bisnis tetap berlaku. Lihat [Conditional OpenAPI FastAPI](https://fastapi.tiangolo.com/how-to/conditional-openapi/).
+2. Simpan `AI_SERVICE_API_KEY` acak di secret manager backend dan layanan AI. Gunakan minimal 32 karakter dengan setidaknya 8 karakter berbeda. Pisahkan key demo dan production. Untuk rotasi terencana, pasang key lama di `AI_SERVICE_PREVIOUS_KEY` bersamaan dengan key baru, deploy, pindahkan backend, lalu hapus key lama dan deploy ulang. Jika key bocor, cabut segera tanpa masa transisi. Jangan kirim key production ke browser atau memasukkannya di Swagger publik.
+3. Isi `ALLOWED_UPSTREAM_HOSTS` dengan hostname persis, dipisahkan koma, tanpa skema atau path. Misalnya `openrouter.ai,generativelanguage.googleapis.com` jika menggunakan keduanya. Sertakan setiap fallback, Gemini untuk embedding eksternal, dan hostname proyek Supabase bila aktif. Gunakan HTTPS port 443. Layanan menolak tujuan aktif di luar daftar saat startup. Batasi juga koneksi keluar di jaringan.
+4. Gunakan `RAG_EMBEDDING_PROVIDER=local` dan `RAG_INDEX_PATH=/app/.rag/byn` untuk indeks Docker. Tinjau dokumen sebelum build. LLM tetap menerima konteks bisnis, pertanyaan dan kutipan. Layanan membuang session ID dan ID produk stok serta menyamarkan pola email dan nomor ponsel Indonesia yang dikenali. Gunakan kode toko anonim dan minimalkan data dari backend. Batasi akses ke log dan periksa kebijakan retensi setiap provider.
+5. Untuk dashboard, isi `DASHBOARD_USER_IDS` dengan UUID Supabase dipisahkan koma. Daftar kosong menolak semua akun. Terapkan otorisasi per toko di adapter dan database sebelum memakai data nyata. Delapan GET masih mengembalikan 501 bagi akun yang diizinkan sampai adapter tersedia.
+6. Periksa asal model DS dan hasil tes golden sebelum memperbarui `MODEL_HASH` dan `METADATA_HASH` di [forecast_model.py](../app/forecast_model.py). Hitung SHA-256 atas file model asli dan metadata dengan akhir baris LF. Pertahankan file model hanya-baca. Perbarui digest base image Docker saat mengadopsi patch baru.
+7. Pasang TLS, batas body, kuota per pengguna dan batas biaya LLM di gateway atau backend. `API_RPM=60` memberi kuota per IP per worker dengan isi ulang bertahap. `API_CONCURRENCY=16` membatasi request aktif per worker. IP backend bersama juga berbagi kuota. Hanya percayai proxy yang dikelola. Sesuaikan batas melalui uji beban dan pantau 429 serta 5xx. `/health` tetap tersedia untuk probe dan tidak menguji kredensial maupun kuota provider.
 
 ### Render
 
-1. Di Render pilih **New → Blueprint** dan hubungkan repo ini. [render.yaml](../render.yaml) memakai Dockerfile, health check `/api/v1/health`, OpenRouter dengan model gratis, dan `CHAT_FALLBACK=true`.
+Untuk demo Asah, gunakan data sintetis dan key khusus demo. Pada layanan yang sudah ada, cek `APP_ENV=demo`, `ENABLE_DOCS=true`, dan health check `/health` di Render, lalu deploy ulang dan buka `/docs`.
+
+1. Di Render pilih **New → Blueprint** dan hubungkan repo ini. [render.yaml](../render.yaml) memakai Dockerfile, health check `/health`, OpenRouter dengan model gratis, dan `CHAT_FALLBACK=true`.
 2. Isi dua nilai rahasia di dashboard: `AI_SERVICE_API_KEY` dan `LLM_API_KEY`. Jangan kirim key lewat chat atau commit.
 3. Setelah online, buka `/api/v1/health` dan pastikan `llmConfigured` bernilai `true`.
 4. Di lingkungan backend Next.js, isi `AI_SERVICE_URL` dengan URL Render dan `AI_SERVICE_API_KEY` dengan nilai yang sama, lalu deploy ulang.
@@ -162,7 +180,7 @@ Paket gratis Render tidur saat tidak dipakai, sehingga request pertama bisa lamb
 ### Verifikasi dari backend
 
 1. Jika memakai image Docker bawaan, hapus baris kosong `RAG_INDEX_PATH=` dan `RAG_EMBEDDING_PROVIDER=` dari file env lama agar default image berlaku. Samakan `AI_SERVICE_API_KEY` dengan backend dan arahkan `AI_SERVICE_URL` backend ke alamat dasar layanan.
-2. Dari jaringan backend, cek `GET /api/v1/health`. Harapkan `modelLoaded`, `llmConfigured`, dan `ragLoaded` bernilai `true` dan `embeddingProvider` bernilai `local` jika memakai image bawaan dan konfigurasi LLM sudah diisi. Status konfigurasi LLM tidak memeriksa kuota atau validitas key.
+2. Dari jaringan backend, cek `GET /api/v1/health` dengan `X-API-Key` di production. Harapkan `modelLoaded`, `llmConfigured`, dan `ragLoaded` bernilai `true` dan `embeddingProvider` bernilai `local` jika memakai image bawaan dan konfigurasi LLM sudah diisi. Status konfigurasi LLM tidak memeriksa kuota atau validitas key.
 3. Dari web, tanyakan stok satu produk dan cocokkan dengan database. Ubah stok lewat transaksi uji dan ulangi pertanyaan. Tanyakan juga “Berapa lama tempo pembayaran bon?” dan periksa sumber `kebijakan-bisnis.md`.
 4. Cek log pemuatan model dan indeks serta log kegagalan provider. `chat mode`, `duration_ms`, dan `rag hits` membantu membedakan jawaban dari konteks dan panduan.
 

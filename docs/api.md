@@ -6,7 +6,9 @@
 
 Setelah layanan berjalan, unduh [skema OpenAPI](http://127.0.0.1:8000/openapi.json) untuk mengimpor kontrak ke klien API.
 
-Endpoint POST untuk chat dan prediksi menerima JSON dengan `Content-Type: application/json` dan `X-API-Key`. Health check `GET /api/v1/health` dapat dipanggil tanpa key.
+Endpoint POST untuk chat dan prediksi menerima JSON dengan `Content-Type: application/json` dan `X-API-Key`. Gunakan `GET /health` untuk pemeriksaan publik. Status detail `GET /api/v1/health` memerlukan `X-API-Key` di production.
+
+Batas POST adalah 2 MiB (413) dengan waktu unggah 15 detik (408). Nama produk, ID produk chat dan referensi pelanggan maksimal 200 karakter. Jumlah masukan berupa bilangan bulat dari 0 sampai 9.007.199.254.740.991. Saat kuota lokal habis, tunggu sesuai `Retry-After` pada HTTP 429. HTTP 503 juga bisa berarti kapasitas worker sedang penuh. Sertakan `X-Request-ID` dari respons saat melaporkan masalah.
 
 Health, chat, dan prediksi memakai amplop berikut. `data` bernilai `null` saat gagal. Route dashboard memakai Bearer JWT dan format respons tersendiri. Lihat [template dashboard v2](integrasi-ml-ai.md#template-endpoint-dashboard-v2).
 
@@ -16,12 +18,12 @@ Health, chat, dan prediksi memakai amplop berikut. `data` bernilai `null` saat g
 
 | Endpoint | Fungsi |
 | --- | --- |
-| `GET /api/v1/health` | Mengembalikan `status`, `modelLoaded`, `llmConfigured`, `ragLoaded`, dan `embeddingProvider` (`local`, `gemini`, atau `null`). Tidak memakai key. |
+| `GET /api/v1/health` | Mengembalikan `status`, `modelLoaded`, `llmConfigured`, `ragLoaded`, dan `embeddingProvider` (`local`, `gemini`, atau `null`). Publik hanya di development dan demo. |
 | `POST /api/v1/chat` | Menjawab pertanyaan owner dari data yang dikirim. |
 | `POST /api/v1/predict/stock` | Memprediksi kebutuhan stok untuk 1 sampai 30 hari. |
 | `POST /api/v1/predict/stock/weekly` | Memprediksi kebutuhan 1 atau 2 minggu dari empat minggu kalender. |
 
-Delapan endpoint `GET /api/v1/dashboard/…` memerlukan JWT Supabase. Setelah autentikasi dan validasi berhasil, endpoint tersebut mengembalikan HTTP 501 sampai sumber data dashboard terpasang. Endpoint prediksi mingguan sudah tersedia secara terpisah.
+Delapan endpoint `GET /api/v1/dashboard/…` memerlukan JWT Supabase. Di demo dan production, UUID akun juga harus ada di `DASHBOARD_USER_IDS`. Setelah autentikasi, otorisasi, dan validasi berhasil, endpoint tersebut mengembalikan HTTP 501 sampai sumber data dashboard terpasang. Endpoint prediksi mingguan sudah tersedia secara terpisah.
 
 ### Kode respons layanan AI
 
@@ -94,7 +96,7 @@ Jika rantai LLM yang terkonfigurasi berakhir dengan kode `14` atau `15`, layanan
 
 Untuk dashboard v2, backend dapat memakai `POST /api/v1/predict/stock/weekly` dengan riwayat permintaan pesanan per minggu dan horizon 1 atau 2 minggu. Contoh request serta penanganan prediksi kosong ada di [panduan integrasi dashboard v2](integrasi-ml-ai.md#integrasi-dashboard-v2).
 
-`POST /api/v1/predict/stock` menerima `horizonDays` (1 sampai 30) dan hingga 50 produk. Tiap produk membawa `currentStockDus`, `minStockDus` (default 0), dan `salesHistory` berisi minimal 14 entri `{date, qtyDus}` dengan satu entri per tanggal. Tanggal ganda ditolak dengan kode `12`.
+`POST /api/v1/predict/stock` menerima `horizonDays` (1 sampai 30) dan hingga 50 produk. Tiap produk membawa `currentStockDus`, `minStockDus` (default 0), dan `salesHistory` berisi 14 hingga 366 entri `{date, qtyDus}` dengan satu entri per tanggal. Tanggal ganda ditolak dengan kode `12`.
 
 ### Contoh prediksi tujuh hari
 
@@ -143,7 +145,7 @@ Rumus dari kontrak:
 | --- | --- | --- |
 | Belum ada `model.joblib`, file gagal dimuat, atau gagal saat memprediksi | Baseline: rata-rata dus per hari kalender pada riwayat hingga 28 hari terakhir × `horizonDays`, dibulatkan ke atas | `baseline_moving_average` |
 | Model termuat dan rentang tanggal riwayat setiap produk mencakup minimal 28 hari kalender | Model dari tim DS dengan fitur mingguan | dari `metadata.json` |
-| Semua produk punya minimal 14 entri, tetapi setidaknya satu produk punya rentang kurang dari 28 hari kalender | Baseline untuk seluruh request | `baseline_moving_average` |
+| Semua produk punya 14 hingga 366 entri, tetapi setidaknya satu produk punya rentang kurang dari 28 hari kalender | Baseline untuk seluruh request | `baseline_moving_average` |
 
 `modelLoaded` di health bernilai `true` hanya jika model berhasil dimuat. Kontrak request dan respons tidak berubah saat model diganti, jadi backend Next.js tidak perlu diubah. Format file, fitur, dan tes golden ada di [models/stock_forecast/README.md](../models/stock_forecast/README.md).
 

@@ -31,6 +31,8 @@ Isi `AI_SERVICE_API_KEY` di `.env` untuk mencoba prediksi. Untuk chat dengan Gem
 uv run --locked --env-file .env uvicorn app.main:app --reload
 ```
 
+**Demo Asah** memakai `APP_ENV=demo` dan `ENABLE_DOCS=true` di Render. Gunakan key khusus demo dan data sintetis. Untuk deploy dengan data bisnis, ikuti [konfigurasi production](docs/operasional.md#konfigurasi-production).
+
 Buka [status layanan](http://127.0.0.1:8000/api/v1/health), lalu pilih **Authorize** di [Swagger UI](http://127.0.0.1:8000/docs) dan masukkan `AI_SERVICE_API_KEY`. Coba salah satu contoh berikut.
 
 | Endpoint | Contoh permintaan |

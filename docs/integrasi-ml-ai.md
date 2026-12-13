@@ -104,6 +104,8 @@ Kedelapan route `GET` terdaftar di `/docs` dan `/openapi.json` FastAPI. Panduan 
 
 Isi `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY` untuk verifikasi `Authorization: Bearer <Supabase JWT>` melalui Supabase Auth. Tanggal query memakai `YYYY-MM-DD` dengan batas akhir inklusif. Rentang `ageBuckets` dimulai dari 0, berurutan tanpa celah atau tumpang tindih, dan diakhiri rentang terbuka seperti `61+`. Usia piutang memakai tanggal `payments.created_at` di Asia/Jakarta.
 
+Di demo dan production, isi `DASHBOARD_USER_IDS` dengan UUID pengguna Supabase yang diizinkan. Daftar kosong menolak akses dengan HTTP 403 setelah verifikasi akun. Adapter tetap harus membatasi data sesuai hak pengguna dan toko.
+
 Template mengembalikan HTTP 501 (`NOT_IMPLEMENTED`) untuk request valid sampai sumber data dipasang. Integrasi data memasang `app.state.dashboard_source_factory`, sebuah callable yang menerima UUID pengguna terverifikasi, memeriksa hak akses dashboard, dan mengembalikan implementasi [`DashboardDataSource`](../app/dashboard_models.py). Handler sudah mengisi metadata tanggal, urutan ranking, serta nilai nol untuk bulan dan kelompok umur yang kosong setelah sumber data merespons. Query dan perhitungan bisnis tetap di sumber data, termasuk keputusan ambang restock, pengecualian transaksi yang dibatalkan, dan panggilan forecasting.
 
 ## 3. Alur AI Business Assistant
@@ -156,7 +158,7 @@ Kode error dari layanan AI dipetakan backend sebelum sampai ke layar.
 | Layanan AI mati atau URL salah | tidak ada respons | Kode `19` | Kartu prediksi disembunyikan atau menampilkan "Prediksi belum tersedia". |
 | Key antar-layanan salah | 401, kode `16` | Kode `19` | Perbaiki `AI_SERVICE_API_KEY` di backend dan layanan AI. |
 
-Timeout panggilan Next.js adalah 15 detik untuk prediksi harian dan 30 detik untuk chat. Gunakan `/api/v1/health` untuk memeriksa kesiapan layanan dari jaringan backend.
+Timeout panggilan Next.js adalah 15 detik untuk prediksi harian dan 30 detik untuk chat. Gunakan `/api/v1/health` dengan `X-API-Key` di production untuk memeriksa kesiapan layanan dari jaringan backend.
 
 ## 5. Menyambungkan semuanya
 
