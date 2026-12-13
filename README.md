@@ -127,7 +127,7 @@ Health, chat, dan prediksi memakai amplop berikut. `data` bernilai `null` saat g
 
 | Endpoint | Fungsi |
 | --- | --- |
-| `GET /api/v1/health` | Mengembalikan `status`, `modelLoaded`, `llmConfigured`, dan `ragLoaded`. Tidak memakai key. |
+| `GET /api/v1/health` | Mengembalikan `status`, `modelLoaded`, `llmConfigured`, `ragLoaded`, dan `embeddingProvider` (`local`, `gemini`, atau `null`). Tidak memakai key. |
 | `POST /api/v1/chat` | Menjawab pertanyaan owner dari data yang dikirim. |
 | `POST /api/v1/predict/stock` | Memprediksi kebutuhan stok untuk 1 sampai 30 hari. |
 | `POST /api/v1/predict/stock/weekly` | Memprediksi kebutuhan 1 atau 2 minggu dari empat minggu kalender. |
@@ -187,7 +187,7 @@ Contoh respons saat data bon tersedia:
 | `intent` | `stok`, `penjualan`, `pembayaran`, atau `lainnya` |
 | `answerType` | `data` untuk jawaban dari konteks atau panduan, `no_data` jika data yang dibutuhkan tidak tersedia, atau `out_of_scope` jika di luar cakupan BYN |
 
-Layanan memvalidasi struktur respons LLM dan memeriksa apakah `context` memuat data untuk topik jawaban. Jika LLM menolak pertanyaan kondisi umum, layanan dapat merangkum topik yang tersedia. Jawaban akhir `no_data` dan `out_of_scope` memakai kalimat tetap.
+Layanan memvalidasi struktur respons LLM dan menyusun jawaban dari fakta yang tersedia di `context`. Jawaban ringkas yang cocok dengan fakta dapat dipertahankan. Jika LLM menolak pertanyaan kondisi umum, layanan dapat merangkum topik yang tersedia. Jawaban akhir `no_data` dan `out_of_scope` memakai kalimat tetap.
 
 ### Memilih provider LLM
 
@@ -252,7 +252,7 @@ LLM_STRATEGY=round-robin
 Jika rantai LLM yang terkonfigurasi berakhir dengan kode `14` atau `15`, layanan mencoba jalur berikut.
 
 1. Jika ada hasil RAG yang lolos ambang, kutip potongan teratas dan cantumkan `Sumber: ...`. Jalur ini aktif tanpa `CHAT_FALLBACK`.
-2. Jika `CHAT_FALLBACK=true` dan pertanyaan cocok dengan topik stok, penjualan, atau bon, susun jawaban dari `context`. Jika topik cocok tetapi datanya kosong, kembalikan `no_data`.
+2. Jika `CHAT_FALLBACK=true` dan pertanyaan data aktual cocok dengan topik stok, penjualan, atau bon, susun jawaban dari `context`. Jika topik cocok tetapi datanya kosong, kembalikan `no_data`.
 3. Jika kedua jalur tidak bisa menjawab, teruskan error dari rantai LLM. Konfigurasi LLM yang kosong menghasilkan HTTP 503 kode `14`.
 
 ## Prediksi kebutuhan stok
@@ -323,7 +323,7 @@ Untuk kembali ke model sebelumnya, revert pull request model lalu deploy ulang. 
 
 RAG menambahkan rujukan dokumen untuk pertanyaan prosedural, misalnya `Apa arti stok minimum?` atau `Bagaimana cara memeriksa bon?`. Pertanyaan tentang data aktual, misalnya `Berapa stok minimum produk ini?`, tetap memakai `context` dari Next.js.
 
-Dokumen Markdown atau TXT dipecah per judul dan disimpan sebagai embedding di ChromaDB. Untuk pertanyaan prosedur atau kebijakan seperti “Berapa lama tempo pembayaran bon?”, layanan mencari hingga 10 kandidat, menyaringnya berdasarkan ambang cosine, lalu mengurutkan maksimal tiga hasil. Pemeringkatan memakai kemiripan cosine. Embedding Gemini juga memberi bobot pada kecocokan kata di isi dokumen. Layanan mencantumkan `Sumber: ...` pada jawaban dengan referensi panduan dan dapat mengutip potongan langsung saat LLM menolak atau memilih referensi yang tidak tersedia.
+Dokumen Markdown atau TXT dipecah per judul dan disimpan sebagai embedding di ChromaDB. Untuk pertanyaan prosedur atau kebijakan seperti “Berapa lama tempo pembayaran bon?”, layanan mencari hingga 10 kandidat, menyaringnya berdasarkan ambang cosine, lalu mengurutkan maksimal tiga hasil. Pemeringkatan memakai kemiripan cosine. Embedding Gemini juga memberi bobot pada kecocokan kata di isi dokumen. Layanan mencantumkan `Sumber: ...` pada jawaban dengan referensi panduan dan memakai teks potongan untuk jawaban yang didukung referensi, termasuk saat LLM menolak atau memberi referensi yang tidak valid.
 
 | Modul | Fungsi |
 | --- | --- |
@@ -392,9 +392,9 @@ Tes memakai simulasi provider LLM tanpa API key. Tes embedding lokal memakai mod
 
 ### Evaluasi chatbot sebelum deploy
 
-Skrip evaluasi `evaluate_chat.py` dipakai pada perubahan lokal chatbot dan RAG. Jika skrip tersedia di checkout, jalankan `uv run --locked python evaluate_chat.py` dari root repo. Siapkan cache model lokal pada pemakaian pertama. Untuk memastikan evaluasi berjalan offline setelah model tersedia, setel `HF_HUB_OFFLINE=1`. Skrip membuat indeks Chroma sementara dari `knowledge/byn/` dan menulis laporan JSON ke stdout. Kode keluar 1 menandakan regresi dari ambang di bawah.
+Jalankan `uv run --locked python evaluate_chat.py` dari root repo. Siapkan cache model lokal pada pemakaian pertama. Untuk memastikan evaluasi berjalan offline setelah model tersedia, setel `HF_HUB_OFFLINE=1`. Skrip membuat indeks Chroma sementara dari `knowledge/byn/` dan menulis laporan JSON ke stdout. Kode keluar 1 menandakan regresi dari ambang di bawah.
 
-| Pemeriksaan | Hasil pada perubahan lokal 13 Desember 2026 | Ambang |
+| Pemeriksaan | Hasil evaluasi lokal | Ambang |
 | --- | --- | --- |
 | Bagian panduan benar di posisi pertama | 24/26 | Minimal 24 |
 | Bagian benar dalam tiga hasil teratas | 26/26 | Semua |
@@ -403,14 +403,14 @@ Skrip evaluasi `evaluate_chat.py` dipakai pada perubahan lokal chatbot dan RAG. 
 
 Sebelum perubahan, posisi pertama benar pada 18/26 kasus dan tiga besar pada 21/26. Dua pertanyaan tentang membaca prediksi stok dan mencatat pelunasan bon masih menempatkan bagian yang diharapkan di posisi kedua. Saat provider gagal, jawaban cadangan memakai hasil pertama. Kumpulan ini dipakai untuk menyetel pencarian. Hasilnya mengukur regresi pada contoh tersebut, bukan akurasi LLM di produksi.
 
-Pada perubahan lokal yang dievaluasi, jawaban angka disusun dari konteks backend. Jawaban ringkas yang cocok persis dengan fakta yang didukung dapat dipertahankan. Untuk panduan dengan referensi, layanan mengutip teks dokumen agar model tidak menambah aturan sendiri. Jawaban bisa lebih panjang dan kurang fleksibel. Verifikasi juga kecocokan produk, periode penjualan dan kelengkapan konteks di aplikasi web.
+Jawaban angka disusun dari konteks backend. Jawaban ringkas yang cocok persis dengan fakta yang didukung dapat dipertahankan. Untuk panduan dengan referensi, layanan mengutip teks dokumen agar model tidak menambah aturan sendiri. Jawaban bisa lebih panjang dan kurang fleksibel. Verifikasi juga kecocokan produk, periode penjualan dan kelengkapan konteks di aplikasi web.
 
 ### Pemeriksaan VPS
 
 1. Jika memakai image Docker bawaan, hapus baris kosong `RAG_INDEX_PATH=` dan `RAG_EMBEDDING_PROVIDER=` dari file env lama agar default image berlaku. Samakan `AI_SERVICE_API_KEY` dengan backend dan arahkan `AI_SERVICE_URL` backend ke alamat dasar layanan.
-2. Dari jaringan backend, cek `GET /api/v1/health`. Harapkan `modelLoaded`, `llmConfigured`, dan `ragLoaded` bernilai `true` jika memakai image bawaan dan konfigurasi LLM sudah diisi. Status konfigurasi LLM tidak memeriksa kuota atau validitas key.
+2. Dari jaringan backend, cek `GET /api/v1/health`. Harapkan `modelLoaded`, `llmConfigured`, dan `ragLoaded` bernilai `true` dan `embeddingProvider` bernilai `local` jika memakai image bawaan dan konfigurasi LLM sudah diisi. Status konfigurasi LLM tidak memeriksa kuota atau validitas key.
 3. Dari web, tanyakan stok satu produk dan cocokkan dengan database. Ubah stok lewat transaksi uji dan ulangi pertanyaan. Tanyakan juga “Berapa lama tempo pembayaran bon?” dan periksa sumber `kebijakan-bisnis.md`.
-4. Cek log pemuatan model dan indeks serta log kegagalan provider. Pada perubahan lokal yang dievaluasi, `chat mode`, `duration_ms`, dan `rag hits` membantu membedakan jawaban dari konteks dan panduan.
+4. Cek log pemuatan model dan indeks serta log kegagalan provider. `chat mode`, `duration_ms`, dan `rag hits` membantu membedakan jawaban dari konteks dan panduan.
 
 Uji dengan LLM sungguhan dicatat di [docs/uji-chatbot.md](docs/uji-chatbot.md).
 

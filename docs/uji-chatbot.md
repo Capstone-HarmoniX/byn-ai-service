@@ -48,7 +48,7 @@ Data uji: tiga produk (stok 35, 6, dan 0 dus), dua bon (Rp300.000 dan Rp480.000)
 
 ## Evaluasi lokal pada 13 Desember 2026
 
-Evaluasi ini mencakup perubahan lokal chatbot dan pemeringkatan RAG. Skrip evaluasi lokal `evaluate_chat.py` membangun indeks Chroma sementara dari `knowledge/byn/` menggunakan embedding lokal. Bagian pengujian respons HTTP memakai provider tiruan yang memberikan klaim salah tentang data bisnis.
+Evaluasi ini mencakup chatbot dan pemeringkatan RAG. Skrip [`evaluate_chat.py`](../evaluate_chat.py) membangun indeks Chroma sementara dari `knowledge/byn/` menggunakan embedding lokal. Bagian pengujian respons HTTP memakai provider tiruan yang memberikan klaim salah tentang data bisnis.
 
 | Pemeriksaan | Hasil tercatat |
 | --- | --- |
