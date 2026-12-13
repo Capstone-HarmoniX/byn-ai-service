@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 import re
@@ -110,7 +111,7 @@ async def verify_dashboard_user(
         raise DashboardError(503, "AUTH_UNAVAILABLE", unavailable)
 
     try:
-        async with httpx.AsyncClient(timeout=5) as client:
+        async with asyncio.timeout(5), httpx.AsyncClient(timeout=5) as client:
             response = await client.get(
                 f"{url}/auth/v1/user",
                 headers={
@@ -122,8 +123,8 @@ async def verify_dashboard_user(
             raise DashboardError(401, "UNAUTHORIZED", unauthorized)
         response.raise_for_status()
         user = response.json()
-        user_id = UUID(user["id"])
-    except (httpx.HTTPError, ValueError, TypeError, KeyError) as error:
+        user_id = UUID(str(user["id"]))
+    except (TimeoutError, httpx.HTTPError, ValueError, TypeError, KeyError) as error:
         raise DashboardError(503, "AUTH_UNAVAILABLE", unavailable) from error
 
     if user.get("is_anonymous"):
@@ -134,6 +135,11 @@ async def verify_dashboard_user(
 
 
 def dashboard_source(request: Request, user_id: UUID) -> DashboardDataSource:
+    if (
+        request.app.state.mode != "development"
+        and user_id not in request.app.state.dashboard_users
+    ):
+        raise DashboardError(403, "FORBIDDEN", "Akses dashboard tidak diizinkan.")
     factory = getattr(request.app.state, "dashboard_source_factory", None)
     if factory is None:
         raise DashboardError(

@@ -199,11 +199,16 @@ def topic_intent(question: str) -> Intent:
     return "lainnya"
 
 
+def redact_contact(text: str) -> str:
+    text = re.sub(r"[\w.+-]+@[\w.-]+\.\w+", "[email]", text)
+    return re.sub(r"(?<!\d)(?:\+?62[ -]?|0)8(?:[ -]?\d){8,12}(?!\d)", "[telepon]", text)
+
+
 def matching_documents(question: str, rag: RagIndex | None) -> list[RagDocument]:
     if rag is None or not should_search_documents(question):
         return []
     started = time.perf_counter()
-    documents = rag.search(question)
+    documents = rag.search(redact_contact(question))
     logger.info(
         "rag hits=%d duration_ms=%.1f",
         len(documents),
@@ -231,12 +236,23 @@ def ask_llm(
     if not chain:
         raise ContractError(503, "14", "Layanan LLM belum dikonfigurasi.")
 
-    context = payload.model_dump(mode="json", exclude={"sessionId"}, exclude_none=True)
+    context = payload.model_dump(
+        mode="json",
+        exclude={"sessionId": True, "context": {"stock": {"__all__": {"productId"}}}},
+        exclude_none=True,
+    )
+    context["question"] = redact_contact(payload.question)
+    for section, key in (("stock", "productName"), ("receivables", "customerRef")):
+        for item in context["context"].get(section, []):
+            item[key] = redact_contact(item[key])
+    for item in context["context"].get("salesSummary", {}).get("topProducts", []):
+        item["productName"] = redact_contact(item["productName"])
     instruction = SYSTEM_INSTRUCTION
     schema: type[ChatReply] = ChatReply
     if documents:
         context["documents"] = [
-            {"id": doc_id, "text": doc.text} for doc_id, doc in enumerate(documents, 1)
+            {"id": doc_id, "text": redact_contact(doc.text)}
+            for doc_id, doc in enumerate(documents, 1)
         ]
         instruction = f"{SYSTEM_INSTRUCTION} {RAG_INSTRUCTION}"
         schema = GroundedReply
@@ -364,6 +380,7 @@ def openai_compatible_reply(
         ],
         # Some proxies answer with server-sent events unless told not to.
         "stream": False,
+        "max_tokens": 2048,
         "response_format": {
             "type": "json_schema",
             "json_schema": {
@@ -387,7 +404,12 @@ def openai_compatible_reply(
             ) as response,
         ):
             response.raise_for_status()
-            return await response.aread()
+            body = bytearray()
+            async for chunk in response.aiter_bytes():
+                if len(body) + len(chunk) > 262144:
+                    raise ContractError(503, "14", "Respons LLM terlalu besar.")
+                body.extend(chunk)
+            return bytes(body)
 
     try:
         body = asyncio.run(read_completion())

@@ -3,8 +3,12 @@ services:
     name: byn-ai-service
     runtime: docker
     plan: free
-    healthCheckPath: /api/v1/health
+    healthCheckPath: /health
     envVars:
+      - key: APP_ENV
+        value: demo
+      - key: ENABLE_DOCS
+        value: "true"
       - key: AI_SERVICE_API_KEY
         sync: false
       - key: LLM_PROVIDER

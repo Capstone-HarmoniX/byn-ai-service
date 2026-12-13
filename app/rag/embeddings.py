@@ -55,6 +55,7 @@ class Embedder:
             api_key=self.api_key,
             vertexai=False,
             http_options=types.HttpOptions(
+                base_url="https://generativelanguage.googleapis.com",
                 timeout=5_000,
                 retry_options=types.HttpRetryOptions(attempts=1),
             ),

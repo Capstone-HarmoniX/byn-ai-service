@@ -225,7 +225,12 @@ class ChatFallbackTests(unittest.TestCase):
                 self.assertNotIn(unrelated, answer)
 
     def test_long_fallback_respects_response_limit(self):
-        context = {"stock": [dict(CONTEXT["stock"][0], productName="X" * 2200)]}
+        context = {
+            "stock": [
+                dict(CONTEXT["stock"][0], productName="X" * 190 + str(i))
+                for i in range(20)
+            ]
+        }
         answer = self.answer("Stok semua produk?", context)["answer"]
         self.assertLessEqual(len(answer), 2000)
         self.assertIn("layanan AI sedang tidak tersedia", answer)
