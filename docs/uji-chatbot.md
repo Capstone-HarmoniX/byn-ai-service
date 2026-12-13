@@ -42,7 +42,7 @@ Data uji: tiga produk (stok 35, 6, dan 0 dus), dua bon (Rp300.000 dan Rp480.000)
 ### Catatan
 
 - Waktu respons normal 3 sampai 8 detik. Dua pertanyaan membutuhkan 19,5 dan 28,8 detik. Backend Next.js membatasi panggilan chat 30 detik.
-- Model gratis memiliki kuota kecil dan namanya bisa berubah. Saat kuota habis, `CHAT_FALLBACK=true` membuat chatbot menjawab dari data aplikasi. Lihat [aturan jawaban cadangan](../README.md#jawaban-cadangan-saat-llm-gagal).
+- Model gratis memiliki kuota kecil dan namanya bisa berubah. Saat kuota habis, `CHAT_FALLBACK=true` membuat chatbot menjawab dari data aplikasi. Lihat [aturan jawaban cadangan](api.md#jawaban-cadangan-saat-llm-gagal).
 - Ulangi uji setelah mengganti model, karena kualitas jawaban berbeda antar model.
 - Pada uji jawaban cadangan dengan konfigurasi key yang sengaja dibuat tidak valid: pertanyaan stok dan bon dijawab dari data dengan catatan "dijawab langsung dari data aplikasi", sedangkan pertanyaan di luar topik tetap HTTP 503, kode 14.
 
@@ -57,4 +57,10 @@ Evaluasi ini mencakup chatbot dan pemeringkatan RAG. Skrip [`evaluate_chat.py`](
 | Pertanyaan angka aktual atau di luar topik tanpa hasil panduan | 6/6 |
 | Respons HTTP mengoreksi klaim yang sengaja salah | 20/20 |
 
-Dua kasus panduan masih menempatkan bagian yang diharapkan di posisi kedua. Jawaban cadangan saat provider gagal memakai hasil pertama. Lihat [cara menjalankan evaluasi](../README.md#evaluasi-chatbot-sebelum-deploy) dan [skenario uji dari web](integrasi-ml-ai.md#6-menguji-integrasi-dari-web).
+Dua kasus panduan masih menempatkan bagian yang diharapkan di posisi kedua. Jawaban cadangan saat provider gagal memakai hasil pertama. Lihat [cara menjalankan evaluasi](operasional.md#evaluasi-chatbot-sebelum-deploy) dan [skenario uji dari web](integrasi-ml-ai.md#6-menguji-integrasi-dari-web).
+
+### Cara membandingkan pencarian
+
+Kedua konfigurasi menggunakan embedding E5 lokal, ambang cosine 0,79 dan maksimal 10 kandidat. Pembanding mengurutkan kandidat yang lolos ambang berdasarkan cosine dan mengambil tiga teratas. Skrip standar menjalankan konfigurasi aktif. [Pemeringkat](../app/rag/reranker.py) memberi bonus 0,04 jika sedikitnya dua konsep pertanyaan seluruhnya muncul pada judul FAQ.
+
+Enam kasus negatif terdiri dari tiga pertanyaan angka aktual dan tiga pertanyaan di luar topik. Pengujian tersebut memeriksa hasil pencarian. Pengujian penolakan chatbot untuk sepuluh pertanyaan di luar konteks masih perlu dicatat terpisah.

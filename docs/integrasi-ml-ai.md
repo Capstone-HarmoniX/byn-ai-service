@@ -1,6 +1,6 @@
 # Alur kerja dan integrasi ML dan AI
 
-Dokumen ini menjelaskan bagaimana fitur AI BYN tersambung dari layar aplikasi sampai layanan AI, pembagian tanggung jawab, dan cara menguji integrasi. Untuk detail endpoint dan konfigurasi, lihat [README](../README.md).
+Dokumen ini menjelaskan bagaimana fitur AI BYN tersambung dari layar aplikasi sampai layanan AI, pembagian tanggung jawab, dan cara menguji integrasi. Untuk detail endpoint dan konfigurasi, lihat [kontrak API](api.md) dan [konfigurasi](operasional.md#konfigurasi).
 
 ## 1. Gambaran
 
@@ -142,7 +142,7 @@ Next.js memilih data dari kata kunci pertanyaan dan mengambil semua topik jika t
 | `no_data` | Data yang dibutuhkan tidak tersedia | “Maaf, data tersebut tidak tersedia di aplikasi.” |
 | `out_of_scope` | Pertanyaan di luar cakupan BYN | “Saya bisa membantu menjawab pertanyaan tentang stok, penjualan, dan pembayaran BYN.” |
 
-RAG juga mencakup pertanyaan kebijakan seperti “Berapa lama tempo pembayaran bon?”. Jika provider gagal, potongan panduan teratas dapat dipakai tanpa `CHAT_FALLBACK`. Untuk pertanyaan data bisnis, fallback dari konteks memerlukan `CHAT_FALLBACK=true`. Lihat [aturan fallback](../README.md#jawaban-cadangan-saat-llm-gagal) dan [panduan dokumen RAG](panduan-dokumen-rag.md).
+RAG juga mencakup pertanyaan kebijakan seperti “Berapa lama tempo pembayaran bon?”. Jika provider gagal, potongan panduan teratas dapat dipakai tanpa `CHAT_FALLBACK`. Untuk pertanyaan data bisnis, fallback dari konteks memerlukan `CHAT_FALLBACK=true`. Lihat [aturan fallback](api.md#jawaban-cadangan-saat-llm-gagal) dan [panduan dokumen RAG](panduan-dokumen-rag.md).
 
 ## 4. Saat ada yang gagal
 
@@ -164,7 +164,7 @@ Daftar periksa dari awal sampai bisa dipakai:
 
 | # | Langkah | Siapa | Cara memastikan |
 | --- | --- | --- | --- |
-| 1 | Deploy layanan AI dengan image Docker (lihat [README, bagian Deploy](../README.md#deploy)) | AI Engineer | `/api/v1/health` mengembalikan `llmConfigured: true`. |
+| 1 | Deploy layanan AI dengan image Docker (lihat [panduan deploy](operasional.md#deploy)) | AI Engineer | `/api/v1/health` mengembalikan `llmConfigured: true`. |
 | 2 | Isi `AI_SERVICE_URL` dan `AI_SERVICE_API_KEY` di lingkungan Next.js, lalu deploy ulang | Full-Stack | Nilai key sama dengan di layanan AI. |
 | 3 | Tanya sesuatu di layar Asisten | Siapa saja | Jawaban muncul, bukan pesan error. |
 | 4 | Buka dashboard | Siapa saja | Kartu prediksi tampil, atau `insufficientHistory` terisi. |
