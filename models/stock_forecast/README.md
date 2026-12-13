@@ -1,6 +1,6 @@
 # Paket model prediksi stok
 
-FastAPI memuat model dari folder ini saat start. Jika `model.joblib` belum ada atau gagal dimuat, endpoint `POST /api/v1/predict/stock` memakai baseline rata-rata 28 hari dan `modelLoaded` di health bernilai `false`.
+FastAPI memuat model dari folder ini saat start. Jika `model.joblib` belum ada atau gagal dimuat, endpoint `POST /api/v1/predict/stock` memakai baseline dari riwayat hingga 28 hari dan `modelLoaded` di health bernilai `false`. Endpoint `POST /api/v1/predict/stock/weekly` mengembalikan HTTP 503 kode `14` saat model mingguan tidak tersedia atau gagal memprediksi.
 
 Isi folder yang diharapkan dari tim DS:
 
@@ -21,7 +21,7 @@ Contoh untuk model aktif (`stock_forecast_pooled_huber` v1.0.0, `targetType: "ra
   "horizonWeeks": 1,
   "targetType": "ratio_r4",
   "horizonMode": "pooled_two_week",
-  "features": ["early_days", "a0_r4", "a1_r4", "a3_r4", "m_1", "...", "m_12", "h2"],
+  "features": ["early_days", "a0_r4", "a1_r4", "a3_r4", "m_1", "m_2", "m_3", "m_4", "m_5", "m_6", "m_7", "m_8", "m_9", "m_10", "m_11", "m_12", "h2"],
   "sklearnVersion": "1.9.1",
   "trainedAt": "2026-12-08",
   "trainingData": "Simulasi 8 SKU dari FMCG_2022_2024.csv",
@@ -76,7 +76,7 @@ Jalankan model di notebook dengan satu contoh riwayat, lalu catat hasilnya. CI m
 }
 ```
 
-`salesHistory` di contoh ini dipersingkat. Isi minimal 28 entri harian supaya model yang dipakai, bukan baseline.
+`salesHistory` di contoh ini dipersingkat. Untuk menguji jalur model harian, kirim minimal 14 entri pada tanggal unik dan pastikan rentang dari tanggal pertama hingga terakhir mencakup minimal 28 hari kalender pada setiap produk.
 
 Untuk model dashboard v2, isi `request` (atau daftar kasus di kunci `weekly`) dengan payload [endpoint mingguan](../../docs/integrasi-ml-ai.md#integrasi-dashboard-v2) dan `predictedDemandDus` dengan total hasil notebook per UUID produk. CI memilih endpoint mingguan jika `request` memuat `horizonWeeks`.
 

@@ -2,7 +2,7 @@
 
 Layanan FastAPI untuk fitur AI aplikasi **BYN Jaya Perkasa Grosir**, distributor minuman gelasan per dus untuk toko Madura dan agen. Layanan ini dipanggil oleh backend Next.js ([`stock-fs-app`](https://github.com/Capstone-HarmoniX/stock-fs-app)) dan tidak pernah dipanggil langsung oleh browser.
 
-Tim A26-CS018, Asah 2026. API mengikuti bagian 4.1 sampai 4.3 dari API Contract v1.2.
+Tim A26-CS018, Asah 2026. Kontrak request, respons, dan autentikasi tersedia di OpenAPI.
 
 ## Daftar isi
 
@@ -15,7 +15,7 @@ Tim A26-CS018, Asah 2026. API mengikuti bagian 4.1 sampai 4.3 dari API Contract 
 - [AI Business Assistant](#ai-business-assistant)
 - [Prediksi kebutuhan stok](#prediksi-kebutuhan-stok)
 - [RAG untuk dokumen panduan](#rag-untuk-dokumen-panduan)
-- [Data, preprocessing, dan evaluasi model](#data-preprocessing-dan-evaluasi-model)
+- [Data pelatihan dan evaluasi model](#data-pelatihan-dan-evaluasi-model)
 - [Pengujian dan CI](#pengujian-dan-ci)
 - [Deploy](#deploy)
 - [Pemecahan masalah](#pemecahan-masalah)
@@ -23,30 +23,23 @@ Tim A26-CS018, Asah 2026. API mengikuti bagian 4.1 sampai 4.3 dari API Contract 
 
 ## Ringkasan dan status
 
-| Fitur | Endpoint | Status |
+| Fitur | Endpoint | Implementasi |
 | --- | --- | --- |
-| Health check | `GET /api/v1/health` | Berjalan |
-| AI Business Assistant | `POST /api/v1/chat` | Berjalan dengan LLM sungguhan (Gemini atau provider OpenAI-compatible seperti OpenRouter). Jawaban cadangan saat LLM gagal tersedia. |
-| Prediksi kebutuhan stok | `POST /api/v1/predict/stock` | Berjalan dengan model **`stock_forecast_pooled_huber`** v1.0.0 (`modelLoaded: true`) saat rentang tanggal riwayat (`covers_weeks`) setiap produk minimal 28 hari kalender; jika salah satu produk di request memiliki rentang < 28 hari atau model gagal dimuat/memprediksi, seluruh produk dalam request memakai **baseline** 28 hari (masih dilatih pada data simulasi FMCG). |
-| RAG dokumen panduan | bagian dari `/api/v1/chat` | Berjalan. Dokumen BYN ada di `knowledge/byn/` dan diindeks saat build Docker. `knowledge/demo/` hanya contoh. |
+| Health check | `GET /api/v1/health` | Melaporkan status model prediksi, konfigurasi LLM, dan indeks RAG. |
+| AI Business Assistant | `POST /api/v1/chat` | Menjawab pertanyaan stok, penjualan, dan bon dari konteks Next.js. Pertanyaan panduan dapat memakai RAG. |
+| Prediksi stok harian | `POST /api/v1/predict/stock` | Menggunakan `stock_forecast_pooled_huber` v1.0.0 jika model termuat dan riwayat setiap produk mencukupi. Tersedia baseline 28 hari. |
+| Prediksi stok mingguan | `POST /api/v1/predict/stock/weekly` | Memprediksi kebutuhan 1–2 minggu dari empat minggu riwayat. Membutuhkan model mingguan yang termuat. |
+| Dashboard v2 | `GET /api/v1/dashboard/…` | Delapan route template dengan autentikasi Supabase. Request terautentikasi dan valid mendapat HTTP 501 sampai sumber data dipasang. |
 
-Hasil uji dengan LLM sungguhan ada di [docs/uji-chatbot.md](docs/uji-chatbot.md).
+Status ini merujuk pada kode dan artefak di repo. Lihat [catatan pengujian chatbot](docs/uji-chatbot.md) untuk cakupan uji.
 
 ## Cara kerja
 
-```mermaid
-flowchart LR
-    B[Browser] --> N[Next.js<br/>stock-fs-app]
-    N -->|X-API-Key| F[FastAPI<br/>layanan ini]
-    N <--> D[(Database)]
-    F --> L[LLM<br/>Gemini / OpenRouter]
-    F --> R[(ChromaDB<br/>dokumen panduan)]
-    F --> M[Model prediksi<br/>atau baseline]
-```
+![Arsitektur BYN AI Service dengan Next.js, FastAPI, database aplikasi, ChromaDB, provider LLM, jawaban cadangan, dan prediksi stok](docs/arsitektur-byn.png)
 
-- Layanan ini **tidak membaca database**. Backend Next.js mengambil data stok, penjualan, dan bon, lalu mengirimnya pada setiap request.
-- Nama toko dikirim sebagai kode (`TOKO-001`). Backend mengganti kode itu dengan nama toko sebelum jawaban ditampilkan, sehingga data pelanggan tidak sampai ke LLM. `sessionId` juga tidak dikirim ke LLM.
-- Kode error 14 dan 15 dari layanan ini diubah backend menjadi kode 19 untuk frontend.
+- Browser memanggil Next.js. Backend Next.js membaca database aplikasi dan mengirim konteks chat atau riwayat penjualan ke FastAPI dengan `X-API-Key`.
+- Untuk piutang, Next.js mengirim kode toko seperti `TOKO-001` dan mengembalikan nama toko sebelum menyimpan atau menampilkan jawaban. Prompt ke provider LLM berisi pertanyaan, konteks, dan potongan panduan yang ditemukan. `sessionId` dikecualikan dari prompt.
+- Next.js memetakan kode layanan AI `14` dan `15` menjadi kode aplikasi `19`, dengan status HTTP 503 dan 429.
 
 ## Struktur repo
 
@@ -59,12 +52,14 @@ app/
 ├── llm.py              # pemilihan provider, prompt, pemanggilan LLM
 ├── gemini.py           # klien Gemini
 ├── fallback.py         # jawaban template saat LLM gagal
-├── predict.py          # POST /api/v1/predict/stock dan baseline
+├── predict.py          # prediksi harian, baseline, dan prediksi mingguan
+├── dashboard.py        # template dashboard v2
 ├── forecast_model.py   # pemuat model joblib dan fitur mingguan
 └── rag/                # chunking, embedding, ChromaDB, reranker, ingest
-knowledge/demo/         # dokumen panduan contoh untuk RAG
+knowledge/byn/          # dokumen panduan yang diindeks saat build Docker
+knowledge/demo/         # dokumen contoh untuk uji lokal
 models/stock_forecast/  # tempat model dari tim DS (lihat README di dalamnya)
-docs/uji-chatbot.md     # hasil uji chatbot dengan LLM sungguhan
+docs/                   # panduan integrasi, dokumen RAG, dan hasil uji
 tests/                  # tes unittest
 Dockerfile, render.yaml # deploy
 ```
@@ -91,9 +86,8 @@ Konfigurasi minimal untuk mencoba chatbot dengan OpenRouter:
 
 ```text
 AI_SERVICE_API_KEY=kunci-lokal-bebas
-LLM_PROVIDER=openai-compatible
-LLM_BASE_URL=https://openrouter.ai/api/v1
-LLM_MODEL=nvidia/nemotron-3.5-super-vl:free
+LLM_PROVIDER=openrouter
+LLM_MODEL=<model yang mendukung structured_outputs>
 LLM_API_KEY=<key OpenRouter>
 ```
 
@@ -111,20 +105,21 @@ Semua konfigurasi lewat environment variable. `.env` sudah ada di `.gitignore`, 
 | `LLM_FALLBACK_1_*` sampai `LLM_FALLBACK_3_*` | Tidak | LLM tambahan dengan akhiran `PROVIDER`, `API_KEY`, `MODEL`, dan `BASE_URL`. Lihat [Beberapa LLM sekaligus](#beberapa-llm-sekaligus). |
 | `LLM_STRATEGY` | Tidak | `fallback` (default) atau `round-robin`. |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Tidak | Nama lama untuk Gemini. Hanya dipakai saat provider `gemini`. |
-| `CHAT_FALLBACK` | Tidak | `true` untuk menjawab dari data saat LLM gagal. Mati secara default. |
+| `CHAT_FALLBACK` | Tidak | `true` mengaktifkan jawaban cadangan dari konteks bisnis saat rantai LLM gagal. Default nonaktif. Cadangan dari dokumen RAG berlaku terpisah. |
 | `RAG_INDEX_PATH` | Tidak | Folder indeks ChromaDB. Kosong berarti chat tanpa RAG. |
 | `RAG_EMBEDDING_PROVIDER` | Tidak | `gemini` (default) atau `local`. `local` memakai model Hugging Face `intfloat/multilingual-e5-small` di dalam layanan, tanpa key. Image Docker memakai `local`. |
 | `RAG_EMBEDDING_API_KEY` | Untuk RAG Gemini | Key Gemini untuk embedding. Jika kosong, memakai `GEMINI_API_KEY`, atau `LLM_API_KEY` saat provider Gemini. Tidak dipakai oleh `local`. |
-| `RAG_SCORE_THRESHOLD` | Tidak | Ambang cosine similarity 0 sampai 1. Default 0,79 untuk `local` dan 0,70 untuk Gemini. |
+| `RAG_SCORE_THRESHOLD` | Tidak | Ambang cosine similarity 0 sampai 1. Default `0.79` untuk `local` dan `0.70` untuk Gemini. |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Untuk dashboard v2 | Dipakai untuk memverifikasi Bearer JWT melalui Supabase Auth. |
 | `MODEL_DIR` | Tidak | Folder model prediksi. Default `models/stock_forecast/`. |
 | `LOG_LEVEL` | Tidak | Default `INFO`. |
 | `PORT` | Tidak | Port uvicorn di Docker. Default 8000. |
 
 ## Referensi API
 
-Semua endpoint memakai JSON dan awalan `/api/v1/`. Kecuali health, request wajib membawa `Content-Type: application/json` dan `X-API-Key`.
+Endpoint POST untuk chat dan prediksi menerima JSON dengan `Content-Type: application/json` dan `X-API-Key`. Health check `GET /api/v1/health` dapat dipanggil tanpa key.
 
-Semua respons memakai amplop yang sama. `data` bernilai `null` saat gagal.
+Health, chat, dan prediksi memakai amplop berikut. `data` bernilai `null` saat gagal. Route dashboard memakai Bearer JWT dan format respons tersendiri. Lihat [template dashboard v2](docs/integrasi-ml-ai.md#template-endpoint-dashboard-v2).
 
 ```json
 { "responseMessage": "Jawaban berhasil dibuat.", "responseCode": "00", "data": {} }
@@ -135,6 +130,7 @@ Semua respons memakai amplop yang sama. `data` bernilai `null` saat gagal.
 | `GET /api/v1/health` | Mengembalikan `status`, `modelLoaded`, `llmConfigured`, dan `ragLoaded`. Tidak memakai key. |
 | `POST /api/v1/chat` | Menjawab pertanyaan owner dari data yang dikirim. |
 | `POST /api/v1/predict/stock` | Memprediksi kebutuhan stok untuk 1 sampai 30 hari. |
+| `POST /api/v1/predict/stock/weekly` | Memprediksi kebutuhan 1 atau 2 minggu dari empat minggu kalender. |
 
 Kode respons:
 
@@ -148,7 +144,8 @@ Kode respons:
 | 415 | `12` | Content-Type bukan JSON | Chat, prediksi |
 | 429 | `15` | Kuota LLM habis | Chat |
 | 500 | `99` | Kesalahan internal | Semua |
-| 503 | `14` | LLM tidak tersedia atau timeout | Chat |
+| 503 | `14` | LLM belum dikonfigurasi, gagal, atau timeout | Chat |
+| 503 | `14` | Model mingguan tidak tersedia atau inferensi gagal | Prediksi mingguan |
 
 ## AI Business Assistant
 
@@ -169,7 +166,7 @@ Contoh request (bisa dicoba di Swagger):
 }
 ```
 
-Contoh respons:
+Contoh respons saat data bon tersedia:
 
 ```json
 {
@@ -177,7 +174,7 @@ Contoh respons:
   "responseCode": "00",
   "data": {
     "sessionId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-    "answer": "TOKO-001 masih bon Rp300.000 dan TOKO-002 Rp480.000.",
+    "answer": "2 toko masih bon dengan total Rp780.000: TOKO-001 Rp300.000 (sejak 16 Nov 2026), TOKO-002 Rp480.000 (sejak 14 Nov 2026).",
     "intent": "pembayaran",
     "answerType": "data",
     "generatedAt": "2026-12-04T06:37:45Z"
@@ -188,9 +185,9 @@ Contoh respons:
 | Field | Nilai |
 | --- | --- |
 | `intent` | `stok`, `penjualan`, `pembayaran`, atau `lainnya` |
-| `answerType` | `data`, `no_data` (data tidak ada di context), atau `out_of_scope` (di luar stok, penjualan, dan pembayaran BYN) |
+| `answerType` | `data` untuk jawaban dari konteks atau panduan, `no_data` jika data yang dibutuhkan tidak tersedia, atau `out_of_scope` jika di luar cakupan BYN |
 
-Untuk `no_data` dan `out_of_scope`, layanan selalu memakai kalimat tetap dan mengabaikan teks dari LLM, sehingga chatbot tidak bisa dibujuk menjawab hal lain.
+Layanan memvalidasi struktur respons LLM dan memeriksa apakah `context` memuat data untuk topik jawaban. Jika LLM menolak pertanyaan kondisi umum, layanan dapat merangkum topik yang tersedia. Jawaban akhir `no_data` dan `out_of_scope` memakai kalimat tetap.
 
 ### Memilih provider LLM
 
@@ -198,7 +195,7 @@ Untuk `no_data` dan `out_of_scope`, layanan selalu memakai kalimat tetap dan men
 | --- | --- |
 | `gemini` (default) | `LLM_API_KEY`, `LLM_MODEL` opsional. [Google AI Studio](https://ai.google.dev/gemini-api/docs/generate-content/text-generation) |
 | `openai` | `LLM_API_KEY` dan `LLM_MODEL`. Alamat `https://api.openai.com/v1` dipakai otomatis. |
-| `anthropic` (Claude) | `LLM_API_KEY` dan `LLM_MODEL`, misalnya `claude-opus-5-5`. Alamat `https://api.anthropic.com/v1` dipakai otomatis. |
+| `anthropic` (Claude) | `LLM_API_KEY` dan `LLM_MODEL`, untuk model yang mendukung JSON Schema. Alamat `https://api.anthropic.com/v1` dipakai otomatis. |
 | `openrouter` | `LLM_API_KEY` dan `LLM_MODEL`. Alamat `https://openrouter.ai/api/v1` dipakai otomatis. |
 | `openai-compatible` | `LLM_API_KEY`, `LLM_MODEL`, dan `LLM_BASE_URL`, untuk provider lain. Provider dan model harus mendukung Chat Completions dengan respons JSON Schema. [Spesifikasi](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) |
 
@@ -206,7 +203,7 @@ Untuk `no_data` dan `out_of_scope`, layanan selalu memakai kalimat tetap dan men
 
 OpenRouter memakai format Chat Completions. Buat key di [openrouter.ai/keys](https://openrouter.ai/keys), lalu isi `LLM_PROVIDER=openrouter` dan `LLM_MODEL` dengan model gratis. Konfigurasi lama `LLM_PROVIDER=openai-compatible` dengan `LLM_BASE_URL=https://openrouter.ai/api/v1` tetap berjalan.
 
-Chatbot memakai respons JSON Schema, jadi model harus mendukung `structured_outputs`. Cek daftarnya di `https://openrouter.ai/api/v1/models`: pilih nama berakhiran `:free` dengan `structured_outputs` di `supported_parameters`. Model gratis punya kuota kecil, kadang lambat (3 sampai 29 detik pada uji kami), dan namanya bisa berubah. Cek lagi sebelum demo.
+Chatbot memakai respons JSON Schema, jadi model harus mendukung `structured_outputs`. Cek daftarnya di `https://openrouter.ai/api/v1/models`: pilih nama berakhiran `:free` dengan `structured_outputs` di `supported_parameters`. Kuota, latensi, dan daftar model gratis bergantung pada provider. [Catatan uji OpenRouter](docs/uji-chatbot.md) mencatat model dan latensi saat pengujian.
 
 ### Beberapa LLM sekaligus
 
@@ -215,7 +212,7 @@ Selain LLM utama, Anda bisa menambah sampai tiga LLM lain dari provider apa pun.
 ```env
 # LLM utama: model gratis OpenRouter
 LLM_PROVIDER=openrouter
-LLM_MODEL=nvidia/nemotron-3.5-super-vl:free
+LLM_MODEL=<nama model OpenRouter>
 LLM_API_KEY=<key OpenRouter>
 
 # LLM 2: Gemini dengan key Google AI Studio
@@ -229,7 +226,7 @@ LLM_FALLBACK_2_API_KEY=<key OpenAI>
 
 # LLM 4: Claude
 LLM_FALLBACK_3_PROVIDER=anthropic
-LLM_FALLBACK_3_MODEL=claude-opus-5-5
+LLM_FALLBACK_3_MODEL=<nama model Claude>
 LLM_FALLBACK_3_API_KEY=<key Anthropic>
 
 # fallback (default) atau round-robin
@@ -252,14 +249,11 @@ LLM_STRATEGY=round-robin
 
 ### Jawaban cadangan saat LLM gagal
 
-Dengan `CHAT_FALLBACK=true`, layanan menjawab langsung dari `context` tanpa LLM jika LLM yang sudah dikonfigurasi membalas kuota habis (`15`) atau tidak tersedia (`14`).
+Jika rantai LLM yang terkonfigurasi berakhir dengan kode `14` atau `15`, layanan mencoba jalur berikut.
 
-- Yang dijawab: stok per produk, produk di bawah stok minimum, ringkasan penjualan, dan daftar bon beserta totalnya. Pertanyaan gabungan dijawab per topik.
-- Setiap jawaban ditutup dengan catatan bahwa jawaban berasal dari data aplikasi.
-- Pertanyaan di luar topik itu tetap menghasilkan kode `14` atau `15`.
-- Konfigurasi LLM yang belum diisi dan error lain tidak ditutupi.
-
-Tanpa `CHAT_FALLBACK`, perilaku sesuai kontrak apa adanya.
+1. Jika ada hasil RAG yang lolos ambang, kutip potongan teratas dan cantumkan `Sumber: ...`. Jalur ini aktif tanpa `CHAT_FALLBACK`.
+2. Jika `CHAT_FALLBACK=true` dan pertanyaan cocok dengan topik stok, penjualan, atau bon, susun jawaban dari `context`. Jika topik cocok tetapi datanya kosong, kembalikan `no_data`.
+3. Jika kedua jalur tidak bisa menjawab, teruskan error dari rantai LLM. Konfigurasi LLM yang kosong menghasilkan HTTP 503 kode `14`.
 
 ## Prediksi kebutuhan stok
 
@@ -267,7 +261,7 @@ Untuk dashboard v2, backend dapat memakai `POST /api/v1/predict/stock/weekly` de
 
 `POST /api/v1/predict/stock` menerima `horizonDays` (1 sampai 30) dan hingga 50 produk. Tiap produk membawa `currentStockDus`, `minStockDus` (default 0), dan `salesHistory` berisi minimal 14 entri `{date, qtyDus}` dengan satu entri per tanggal. Tanggal ganda ditolak dengan kode `12`.
 
-Contoh request, dengan `salesHistory` dipersingkat. Riwayat asli minimal 14 entri:
+Contoh request siap dicoba, dengan 14 entri yang mencakup 28 hari kalender:
 
 ```json
 {
@@ -279,8 +273,20 @@ Contoh request, dengan `salesHistory` dipersingkat. Riwayat asli minimal 14 entr
       "currentStockDus": 50,
       "minStockDus": 10,
       "salesHistory": [
-        {"date": "2026-11-04", "qtyDus": 12},
-        {"date": "2026-11-06", "qtyDus": 15}
+        {"date": "2026-11-01", "qtyDus": 12},
+        {"date": "2026-11-03", "qtyDus": 15},
+        {"date": "2026-11-05", "qtyDus": 8},
+        {"date": "2026-11-07", "qtyDus": 10},
+        {"date": "2026-11-09", "qtyDus": 6},
+        {"date": "2026-11-11", "qtyDus": 9},
+        {"date": "2026-11-13", "qtyDus": 14},
+        {"date": "2026-11-15", "qtyDus": 7},
+        {"date": "2026-11-17", "qtyDus": 8},
+        {"date": "2026-11-19", "qtyDus": 13},
+        {"date": "2026-11-21", "qtyDus": 11},
+        {"date": "2026-11-23", "qtyDus": 6},
+        {"date": "2026-11-25", "qtyDus": 12},
+        {"date": "2026-11-28", "qtyDus": 10}
       ]
     }
   ]
@@ -298,8 +304,9 @@ Rumus dari kontrak:
 
 | Kondisi | Yang dipakai | `modelName` |
 | --- | --- | --- |
-| Belum ada `model.joblib`, file gagal dimuat, atau gagal saat memprediksi | Baseline: rata-rata dus per hari kalender dalam 28 hari terakhir × `horizonDays`, dibulatkan ke atas | `baseline_moving_average` |
-| Model termuat dan rentang tanggal riwayat setiap produk minimal 28 hari kalender | Model dari tim DS dengan fitur mingguan | dari `metadata.json` |
+| Belum ada `model.joblib`, file gagal dimuat, atau gagal saat memprediksi | Baseline: rata-rata dus per hari kalender pada riwayat hingga 28 hari terakhir × `horizonDays`, dibulatkan ke atas | `baseline_moving_average` |
+| Model termuat dan rentang tanggal riwayat setiap produk mencakup minimal 28 hari kalender | Model dari tim DS dengan fitur mingguan | dari `metadata.json` |
+| Semua produk punya minimal 14 entri, tetapi setidaknya satu produk punya rentang kurang dari 28 hari kalender | Baseline untuk seluruh request | `baseline_moving_average` |
 
 `modelLoaded` di health bernilai `true` hanya jika model berhasil dimuat. Kontrak request dan respons tidak berubah saat model diganti, jadi backend Next.js tidak perlu diubah. Format file, fitur, dan tes golden ada di [models/stock_forecast/README.md](models/stock_forecast/README.md).
 
@@ -316,7 +323,7 @@ Untuk kembali ke model sebelumnya, revert pull request model lalu deploy ulang. 
 
 RAG menambahkan rujukan dokumen untuk pertanyaan prosedural, misalnya `Apa arti stok minimum?` atau `Bagaimana cara memeriksa bon?`. Pertanyaan tentang data aktual, misalnya `Berapa stok minimum produk ini?`, tetap memakai `context` dari Next.js.
 
-Alur: dokumen Markdown atau TXT dipecah per judul, diubah menjadi embedding (`gemini-embedding-001`), dan disimpan di ChromaDB lokal. Saat ada pertanyaan prosedural, sistem mencari hingga 10 kandidat, memilih hingga 3 dengan reranker (skor cosine ditambah kecocokan istilah), lalu LLM menjawab dan nama file ditulis di akhir `data.answer` sebagai `Sumber: ...`.
+Dokumen Markdown atau TXT dipecah per judul dan disimpan sebagai embedding di ChromaDB. Untuk pertanyaan prosedur atau kebijakan seperti “Berapa lama tempo pembayaran bon?”, layanan mencari hingga 10 kandidat, menyaringnya berdasarkan ambang cosine, lalu mengurutkan maksimal tiga hasil. Pemeringkatan memakai kemiripan cosine. Embedding Gemini juga memberi bobot pada kecocokan kata di isi dokumen. Layanan mencantumkan `Sumber: ...` pada jawaban dengan referensi panduan dan dapat mengutip potongan langsung saat LLM menolak atau memilih referensi yang tidak tersedia.
 
 | Modul | Fungsi |
 | --- | --- |
@@ -336,9 +343,9 @@ Langkah memakai RAG:
    ```
 
 3. Setel `RAG_INDEX_PATH=.rag/chroma-demo` di `.env`, lalu jalankan ulang FastAPI. Untuk memperbarui dokumen atau mencoba ulang build yang gagal, buat indeks di folder baru. FastAPI hanya membuka indeks yang ditandai selesai.
-4. Coba `POST /api/v1/chat` dengan `Apa arti stok minimum?` dan `"context": {"stock": []}`. Jawabannya seharusnya mencantumkan `Sumber: panduan-simulasi.md`.
+4. Coba `POST /api/v1/chat` dengan UUID pada `sessionId`, pertanyaan `Apa arti stok minimum?`, dan `"context": {"stock": []}`. Jawabannya seharusnya mencantumkan `Sumber: panduan-simulasi.md`.
 
-Kosongkan `RAG_INDEX_PATH` untuk chat tanpa RAG. Jika embedding gagal atau hasil kurang relevan, chat kembali memakai `context` dari Next.js. Uji `RAG_SCORE_THRESHOLD` pada pertanyaan dan dokumen tim sebelum demo. Dengan Gemini, teks dokumen dan pertanyaan pencarian dikirim ke Google, jadi jangan masukkan data rahasia. Dengan `local`, teks tidak keluar dari layanan.
+Kosongkan `RAG_INDEX_PATH` untuk chat tanpa RAG. Jika embedding gagal atau hasil kurang relevan, chat kembali memakai `context` dari Next.js. Uji `RAG_SCORE_THRESHOLD` pada pertanyaan dan dokumen tim sebelum demo. Dengan Gemini, teks dokumen dan pertanyaan pencarian dikirim ke Google, jadi jangan masukkan data rahasia. Dengan `local`, embedding dihitung di layanan ini. Pertanyaan, konteks dan potongan panduan yang ditemukan tetap dikirim ke penyedia LLM untuk menjawab chat.
 
 ### Embedding lokal dari Hugging Face
 
@@ -352,22 +359,17 @@ Kosongkan `RAG_INDEX_PATH` untuk chat tanpa RAG. Jika embedding gagal atau hasil
 
 Panduan menulis dokumen ada di [docs/panduan-dokumen-rag.md](docs/panduan-dokumen-rag.md). [Gemini Embedding](https://ai.google.dev/gemini-api/docs/embeddings) · [ChromaDB](https://docs.trychroma.com/reference/python/client)
 
-## Data, preprocessing, dan evaluasi model
+## Data pelatihan dan evaluasi model
 
-Data penjualan BYN belum tersedia untuk pelatihan. Notebook tim memakai [CSV FMCG 2022–2024](https://github.com/Abhinav-sai-k/FMCG-Daily-Sales-Data/blob/main/FMCG_2022_2024.csv), lalu membentuk simulasi sesuai konteks wawancara. Hasil prediksi bersifat demonstrasi dan akurasi pada transaksi BYN masih perlu diuji.
+Artefak saat ini adalah `stock_forecast_pooled_huber` v1.0.0, dilatih dengan simulasi 8 SKU dari [data FMCG 2022–2024](https://github.com/Abhinav-sai-k/FMCG-Daily-Sales-Data/blob/main/FMCG_2022_2024.csv). Akurasi pada transaksi asli BYN belum terdokumentasi.
 
-Preprocessing mencakup konversi tanggal, membuang nilai negatif, memilih kategori minuman, menyaring kondisi promo dan stok kosong, serta mengagregasi permintaan per SKU per minggu. Fitur pelatihan mencakup kalender, lag, dan rata-rata empat minggu.
-
-Evaluasi ulang memakai model dan fitur dari notebook tim. Faktor skala dihitung dari minggu sebelum 7 Juli 2024. Untuk horizon dua minggu, pelatihan juga memakai jeda satu minggu sebelum periode uji. Setiap model diuji pada 200 observasi SKU-minggu dari 14 Juli sampai 29 Desember 2024. MAE dalam dus per SKU per minggu.
-
-| Model | MAE 1 minggu | MAE 2 minggu |
+| Evaluasi pada data simulasi | MAE 1 minggu (%) | MAE 2 minggu (%) |
 | --- | ---: | ---: |
-| Rata-rata historis empat minggu | 6,48 | 6,41 |
-| Regresi Linear | 3,86 | 3,80 |
-| XGBoost | 3,70 | 3,56 |
-| Random Forest | 4,02 | 3,86 |
+| Walk-forward validation | 5,41 | 5,21 |
+| Holdout | 5,23 | 5,18 |
+| Benchmark SKU yang tidak digunakan saat pelatihan | 8,65 | 10,07 |
 
-XGBoost unggul tipis. Regresi Linear dipilih sebagai model awal MVP karena lebih sederhana, dan selisih MAE pada simulasi kurang dari seperempat dus. Pelatihan dan evaluasi memakai [pandas](https://pandas.pydata.org/), [scikit-learn](https://scikit-learn.org/), dan [XGBoost](https://xgboost.readthedocs.io/). Layanan memakai [FastAPI](https://fastapi.tiangolo.com/) dan [Google Gen AI SDK](https://github.com/googleapis/python-genai).
+Angka berasal dari [metadata artefak](models/stock_forecast/metadata.json). Lihat [panduan model](models/stock_forecast/README.md) untuk fitur, penyesuaian horizon, dan tes golden.
 
 ## Pengujian dan CI
 
@@ -386,7 +388,31 @@ uv run --locked coverage report
 
 GitHub Actions menjalankan ruff, tes dengan coverage, dan build image Docker pada push dan pull request. Job Docker juga memeriksa `/api/v1/health` pada container yang berjalan. Laporan coverage tampil di ringkasan job dan diunggah ke [Codecov](https://app.codecov.io/gh/Capstone-HarmoniX/byn-ai-service) lewat OIDC, jadi repo tidak menyimpan `CODECOV_TOKEN`. Upload berhasil jika Codecov GitHub App terpasang untuk repo ini. Status Codecov bersifat informasi dan tidak menggagalkan PR.
 
-Tes memakai LLM, embedding, dan indeks ChromaDB simulasi, sehingga tidak butuh API key. Uji dengan LLM sungguhan dicatat di [docs/uji-chatbot.md](docs/uji-chatbot.md).
+Tes memakai simulasi provider LLM tanpa API key. Tes embedding lokal memakai model asli bila sudah tersimpan di cache.
+
+### Evaluasi chatbot sebelum deploy
+
+Skrip evaluasi `evaluate_chat.py` dipakai pada perubahan lokal chatbot dan RAG. Jika skrip tersedia di checkout, jalankan `uv run --locked python evaluate_chat.py` dari root repo. Siapkan cache model lokal pada pemakaian pertama. Untuk memastikan evaluasi berjalan offline setelah model tersedia, setel `HF_HUB_OFFLINE=1`. Skrip membuat indeks Chroma sementara dari `knowledge/byn/` dan menulis laporan JSON ke stdout. Kode keluar 1 menandakan regresi dari ambang di bawah.
+
+| Pemeriksaan | Hasil pada perubahan lokal 13 Desember 2026 | Ambang |
+| --- | --- | --- |
+| Bagian panduan benar di posisi pertama | 24/26 | Minimal 24 |
+| Bagian benar dalam tiga hasil teratas | 26/26 | Semua |
+| Pertanyaan angka aktual atau di luar topik tanpa hasil panduan | 6/6 | Semua |
+| Respons HTTP mengoreksi klaim model yang sengaja salah | 20/20 | Semua |
+
+Sebelum perubahan, posisi pertama benar pada 18/26 kasus dan tiga besar pada 21/26. Dua pertanyaan tentang membaca prediksi stok dan mencatat pelunasan bon masih menempatkan bagian yang diharapkan di posisi kedua. Saat provider gagal, jawaban cadangan memakai hasil pertama. Kumpulan ini dipakai untuk menyetel pencarian. Hasilnya mengukur regresi pada contoh tersebut, bukan akurasi LLM di produksi.
+
+Pada perubahan lokal yang dievaluasi, jawaban angka disusun dari konteks backend. Jawaban ringkas yang cocok persis dengan fakta yang didukung dapat dipertahankan. Untuk panduan dengan referensi, layanan mengutip teks dokumen agar model tidak menambah aturan sendiri. Jawaban bisa lebih panjang dan kurang fleksibel. Verifikasi juga kecocokan produk, periode penjualan dan kelengkapan konteks di aplikasi web.
+
+### Pemeriksaan VPS
+
+1. Jika memakai image Docker bawaan, hapus baris kosong `RAG_INDEX_PATH=` dan `RAG_EMBEDDING_PROVIDER=` dari file env lama agar default image berlaku. Samakan `AI_SERVICE_API_KEY` dengan backend dan arahkan `AI_SERVICE_URL` backend ke alamat dasar layanan.
+2. Dari jaringan backend, cek `GET /api/v1/health`. Harapkan `modelLoaded`, `llmConfigured`, dan `ragLoaded` bernilai `true` jika memakai image bawaan dan konfigurasi LLM sudah diisi. Status konfigurasi LLM tidak memeriksa kuota atau validitas key.
+3. Dari web, tanyakan stok satu produk dan cocokkan dengan database. Ubah stok lewat transaksi uji dan ulangi pertanyaan. Tanyakan juga “Berapa lama tempo pembayaran bon?” dan periksa sumber `kebijakan-bisnis.md`.
+4. Cek log pemuatan model dan indeks serta log kegagalan provider. Pada perubahan lokal yang dievaluasi, `chat mode`, `duration_ms`, dan `rag hits` membantu membedakan jawaban dari konteks dan panduan.
+
+Uji dengan LLM sungguhan dicatat di [docs/uji-chatbot.md](docs/uji-chatbot.md).
 
 ## Deploy
 
@@ -402,17 +428,15 @@ docker run --rm -p 8000:8000 --env-file .env byn-ai-service
 1. Di Render pilih **New → Blueprint** dan hubungkan repo ini. [render.yaml](render.yaml) memakai Dockerfile, health check `/api/v1/health`, OpenRouter dengan model gratis, dan `CHAT_FALLBACK=true`.
 2. Isi dua nilai rahasia di dashboard: `AI_SERVICE_API_KEY` dan `LLM_API_KEY`. Jangan kirim key lewat chat atau commit.
 3. Setelah online, buka `/api/v1/health` dan pastikan `llmConfigured` bernilai `true`.
-4. Di Vercel (backend Next.js), isi `AI_SERVICE_URL` dengan URL Render dan `AI_SERVICE_API_KEY` dengan nilai yang sama, lalu deploy ulang.
+4. Di lingkungan backend Next.js, isi `AI_SERVICE_URL` dengan URL Render dan `AI_SERVICE_API_KEY` dengan nilai yang sama, lalu deploy ulang.
 
-Paket gratis Render tidur saat tidak dipakai, sehingga request pertama bisa lambat dan melewati timeout backend (15 detik untuk prediksi, 30 detik untuk chat). Buka `/api/v1/health` beberapa menit sebelum demo. Image Docker membuat indeks RAG dari `knowledge/byn/` dengan embedding lokal saat build, jadi RAG aktif tanpa key dan tanpa disk persisten. Dokumen baru di `knowledge/byn/` baru terpakai setelah deploy ulang. Isi `RAG_INDEX_PATH` dengan nilai kosong untuk mematikan RAG. [Render Blueprint](https://render.com/docs/blueprint-spec)
-
-Jika hosting belum siap, jalankan uvicorn di laptop dan buka akses dengan `cloudflared tunnel --url http://localhost:8000`, lalu pakai URL yang muncul sebagai `AI_SERVICE_URL`.
+Paket gratis Render tidur saat tidak dipakai, sehingga request pertama bisa lambat dan melewati timeout backend (15 detik untuk prediksi, 30 detik untuk chat). Buka `/api/v1/health` beberapa menit sebelum demo. Image Docker membuat indeks RAG dari `knowledge/byn/` dengan embedding lokal saat build. Pencarian dokumen berjalan tanpa key embedding atau disk persisten. Dokumen baru di `knowledge/byn/` baru terpakai setelah deploy ulang. Isi `RAG_INDEX_PATH` dengan nilai kosong untuk mematikan RAG. [Render Blueprint](https://render.com/docs/blueprint-spec)
 
 ## Pemecahan masalah
 
 | Gejala | Penyebab umum | Solusi |
 | --- | --- | --- |
-| Chat membalas 503 kode `14` | LLM belum dikonfigurasi, key salah, atau provider timeout | Cek `llmConfigured` di health, `LLM_API_KEY`, dan `LLM_MODEL`. |
+| Chat membalas 503 kode `14` | LLM belum dikonfigurasi, key salah, atau provider timeout | Cek `llmConfigured`, konfigurasi provider, dan error percobaan provider di log. |
 | Chat membalas 429 kode `15` | Kuota model gratis habis | Tunggu, ganti model, atau aktifkan `CHAT_FALLBACK=true`. |
 | Chat lambat lebih dari 20 detik | Model gratis sibuk | Coba model lain. Batas backend 30 detik. |
 | 401 kode `16` | `X-API-Key` tidak sama dengan `AI_SERVICE_API_KEY` | Samakan nilai di layanan ini dan di backend. |
@@ -427,5 +451,5 @@ Jika hosting belum siap, jalankan uvicorn di laptop dan buka akses dengan `cloud
 | --- | --- |
 | [docs/integrasi-ml-ai.md](docs/integrasi-ml-ai.md) | Alur kerja dari layar sampai layanan AI, pembagian tanggung jawab, saat ada yang gagal, daftar periksa penyambungan, dan skenario uji dari web |
 | [docs/panduan-dokumen-rag.md](docs/panduan-dokumen-rag.md) | Cara menulis dokumen panduan untuk RAG |
-| [docs/uji-chatbot.md](docs/uji-chatbot.md) | Hasil uji chatbot dengan LLM sungguhan |
+| [docs/uji-chatbot.md](docs/uji-chatbot.md) | Catatan uji OpenRouter dan evaluasi regresi lokal |
 | [models/stock_forecast/README.md](models/stock_forecast/README.md) | Format paket model prediksi dari tim DS |
