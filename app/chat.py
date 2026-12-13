@@ -1,4 +1,5 @@
 import logging
+import time
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Request
@@ -10,8 +11,15 @@ from .fallback import (
     condition_reply,
     fallback_enabled,
     fallback_reply,
+    verified_answer,
 )
-from .llm import ask_llm, matching_documents, read_llm_chain, topic_intent
+from .llm import (
+    ask_llm,
+    matching_documents,
+    read_llm_chain,
+    should_search_documents,
+    topic_intent,
+)
 from .rag.chunking import RagDocument
 
 logger = logging.getLogger(__name__)
@@ -61,24 +69,35 @@ def reply_from_document(question: str, document: RagDocument) -> ChatReply:
     },
 )
 def chat(payload: ChatRequest, request: Request) -> ApiResponse[ChatResponse]:
-    rag = getattr(request.app.state, "rag", None)
-    document = None
+    started = time.perf_counter()
     try:
-        reply, document = ask_llm(payload, rag)
+        return answer_chat(payload, request)
+    finally:
+        logger.info("chat duration_ms=%.1f", (time.perf_counter() - started) * 1000)
+
+
+def answer_chat(payload: ChatRequest, request: Request) -> ApiResponse[ChatResponse]:
+    rag = getattr(request.app.state, "rag", None)
+    found = matching_documents(payload.question, rag) if read_llm_chain() else []
+    document = None
+    mode = "llm"
+    try:
+        reply, document = ask_llm(payload, found)
     except ContractError as error:
         # Only a configured LLM that is down or out of quota falls back. A missing
         # configuration must stay visible as an error.
         reply = None
         if error.body.responseCode in {"14", "15"} and read_llm_chain():
-            found = matching_documents(payload.question, rag)
             if found:
+                mode = "guide_fallback"
                 document = found[0]
                 reply = reply_from_document(payload.question, document)
                 logger.warning(
                     "LLM unavailable (code %s); answered from document",
                     error.body.responseCode,
                 )
-            elif fallback_enabled():
+            elif fallback_enabled() and not should_search_documents(payload.question):
+                mode = "context_fallback"
                 reply = fallback_reply(payload)
                 if reply is not None:
                     logger.warning(
@@ -94,10 +113,12 @@ def chat(payload: ChatRequest, request: Request) -> ApiResponse[ChatResponse]:
     }
     intent, answer_type, answer = reply.intent, reply.answerType, reply.answer
     if document is not None and answer_type == "data":
+        mode = "guide" if mode == "llm" else mode
         answer = cite(answer, document.source)
     elif condition_question(payload.question) and (
         intent == "lainnya" or answer_type == "out_of_scope"
     ):
+        mode = "summary"
         summary = condition_reply(payload)
         if summary is None:
             intent = "lainnya"
@@ -113,10 +134,27 @@ def chat(payload: ChatRequest, request: Request) -> ApiResponse[ChatResponse]:
         intent = "lainnya"
         answer_type = "out_of_scope"
         answer = OUT_OF_SCOPE
+    elif found and answer_type == "data" and not relevant_context[intent]:
+        mode = "guide"
+        answer = cite(found[0].text, found[0].source)
     elif answer_type == "no_data" or not relevant_context[intent]:
         answer_type = "no_data"
         answer = NO_DATA
+    elif mode == "llm":
+        verified = verified_answer(payload, reply)
+        if should_search_documents(payload.question) and verified != answer:
+            if found:
+                answer = cite(found[0].text, found[0].source)
+                mode = "guide"
+            else:
+                answer_type, answer = "no_data", NO_DATA
+        elif verified:
+            mode = "verified" if verified == answer else "context_rendered"
+            answer = verified
+        else:
+            answer_type, answer = "no_data", NO_DATA
 
+    logger.info("chat mode=%s intent=%s type=%s", mode, intent, answer_type)
     return ApiResponse(
         responseMessage="Jawaban berhasil dibuat.",
         responseCode="00",

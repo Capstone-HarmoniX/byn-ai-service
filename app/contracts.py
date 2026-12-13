@@ -44,5 +44,9 @@ def check_service_key(token: Annotated[str | None, Depends(service_key)]) -> Non
     expected = os.getenv("AI_SERVICE_API_KEY", "").strip()
     if not expected:
         raise ContractError(500, "99", "Autentikasi layanan AI belum dikonfigurasi.")
-    if not token or not compare_digest(token.encode(), expected.encode()):
+    previous = os.getenv("AI_SERVICE_PREVIOUS_KEY", "").strip()
+    supplied = (token or "").encode()
+    current_ok = compare_digest(supplied, expected.encode())
+    previous_ok = bool(previous) and compare_digest(supplied, previous.encode())
+    if not (current_ok or previous_ok):
         raise ContractError(401, "16", "API key tidak valid.")

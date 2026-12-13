@@ -25,6 +25,7 @@ def generate_reply(
             api_key=api_key,
             vertexai=False,
             http_options=types.HttpOptions(
+                base_url="https://generativelanguage.googleapis.com",
                 timeout=int(timeout * 1000),
                 retry_options=types.HttpRetryOptions(attempts=1),
             ),
@@ -34,6 +35,7 @@ def generate_reply(
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     system_instruction=instruction,
+                    max_output_tokens=2048,
                     response_mime_type="application/json",
                     response_json_schema=schema.model_json_schema(),
                 ),

@@ -3,18 +3,20 @@ import os
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from .chat import router as chat_router
-from .contracts import ApiResponse, ContractError
+from .contracts import ApiResponse, ContractError, check_service_key
 from .dashboard import router as dashboard_router
 from .forecast_model import load_forecast_model
 from .llm import read_llm_chain
 from .predict import router as predict_router
+from .rag.embeddings import LocalEmbedder
 from .rag.vectorstore import open_rag_index
+from .security import TrafficGuard, docs_enabled, environment, validate_settings
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +34,9 @@ def configure_logging() -> None:
 @asynccontextmanager
 async def lifespan(service: FastAPI):
     configure_logging()
-    service.state.forecast = load_forecast_model()
+    service.state.forecast = load_forecast_model(
+        verify=service.state.mode != "development"
+    )
     index = open_rag_index()
     service.state.rag = index
     try:
@@ -42,25 +46,18 @@ async def lifespan(service: FastAPI):
             index.close()
 
 
-app = FastAPI(title="BYN AI Service", lifespan=lifespan)
-app.include_router(chat_router)
-app.include_router(predict_router)
-app.include_router(dashboard_router)
-
-
 class HealthStatus(BaseModel):
     status: Literal["ok"] = "ok"
     modelLoaded: bool
     llmConfigured: bool
     ragLoaded: bool
+    embeddingProvider: Literal["local", "gemini"] | None
 
 
-@app.exception_handler(ContractError)
 async def contract_error(_request: Request, error: ContractError) -> JSONResponse:
     return JSONResponse(status_code=error.status, content=error.body.model_dump())
 
 
-@app.exception_handler(RequestValidationError)
 async def validation_error(
     request: Request, error: RequestValidationError
 ) -> JSONResponse:
@@ -78,7 +75,6 @@ async def validation_error(
     )
 
 
-@app.exception_handler(Exception)
 async def unexpected_error(request: Request, error: Exception) -> JSONResponse:
     logger.error("Unhandled error: %s", type(error).__name__)
     return await contract_error(
@@ -86,19 +82,56 @@ async def unexpected_error(request: Request, error: Exception) -> JSONResponse:
     )
 
 
-@app.get("/health", include_in_schema=False)
 async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/api/v1/health", tags=["Health"])
 async def service_health(request: Request) -> ApiResponse[HealthStatus]:
+    rag = getattr(request.app.state, "rag", None)
+    ready = bool(rag and rag.limit)
     return ApiResponse(
         responseMessage="Layanan aktif.",
         responseCode="00",
         data=HealthStatus(
             modelLoaded=getattr(request.app.state, "forecast", None) is not None,
             llmConfigured=bool(read_llm_chain()),
-            ragLoaded=getattr(request.app.state, "rag", None) is not None,
+            ragLoaded=ready,
+            embeddingProvider=(
+                "local" if isinstance(rag.embedder, LocalEmbedder) else "gemini"
+            )
+            if ready
+            else None,
         ),
     )
+
+
+def create_app() -> FastAPI:
+    mode = environment()
+    enabled = docs_enabled(mode)
+    service = FastAPI(
+        title="BYN AI Service",
+        lifespan=lifespan,
+        openapi_url="/openapi.json" if enabled else None,
+        docs_url="/docs" if enabled else None,
+        redoc_url="/redoc" if enabled else None,
+        swagger_ui_parameters={"validatorUrl": None, "persistAuthorization": False},
+    )
+    service.state.mode = mode
+    service.state.dashboard_users = validate_settings(mode)
+    service.add_middleware(TrafficGuard, mode=mode)
+    service.add_exception_handler(ContractError, contract_error)
+    service.add_exception_handler(RequestValidationError, validation_error)
+    service.add_exception_handler(Exception, unexpected_error)
+    for router in (chat_router, predict_router, dashboard_router):
+        service.include_router(router)
+    service.add_api_route("/health", health, include_in_schema=False)
+    service.add_api_route(
+        "/api/v1/health",
+        service_health,
+        tags=["Health"],
+        dependencies=[Depends(check_service_key)] if mode == "production" else [],
+    )
+    return service
+
+
+app = create_app()

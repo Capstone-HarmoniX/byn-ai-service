@@ -36,7 +36,7 @@ class ProductHistory(ChatInput):
     ) = None
     currentStockDus: Quantity
     minStockDus: Quantity = 0
-    salesHistory: list[SalesEntry]
+    salesHistory: Annotated[list[SalesEntry], Field(max_length=366)]
 
     @model_validator(mode="after")
     def unique_dates(self) -> Self:

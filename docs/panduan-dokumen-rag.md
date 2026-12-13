@@ -10,24 +10,20 @@ Ada dua jenis pertanyaan, dan sumber jawabannya berbeda:
 
 | Jenis | Contoh | Sumber jawaban |
 | --- | --- | --- |
-| Data terkini | "Stok Produk A berapa?", "Toko mana yang masih bon?" | Database aplikasi, dikirim backend setiap pertanyaan. **Bukan dokumen.** |
+| Data terkini | "Stok Produk A berapa?", "Toko mana yang masih bon?" | Konteks stok, penjualan, atau bon yang dikirim Next.js. |
 | Penjelasan dan prosedur | "Apa arti stok minimum?", "Bagaimana cara memeriksa bon?" | **Dokumen RAG yang kamu siapkan.** |
 
 Dokumen hanya menjelaskan arti istilah, cara membaca data, dan langkah memakai aplikasi. Dokumen tidak boleh berisi angka stok, nominal bon, atau data transaksi.
 
 ## 2. Cara sistem memakai dokumen
 
-1. Dokumen `.md` atau `.txt` (UTF-8) dipecah per **judul** (`#` sampai `######`). Potongan yang lebih dari 1.200 karakter dipecah lagi.
-2. Tiap potongan diubah menjadi embedding dan disimpan di ChromaDB.
-3. RAG hanya aktif jika pertanyaan owner **diawali** salah satu pola ini dan **tidak** memuat kata "berapa":
-   - "Apa arti / maksud / definisi / itu ...", "Apa yang harus dilakukan ..."
-   - "Bagaimana cara / langkah / membaca / memeriksa / mengecek / menghitung ..."
-   - "Cara ...", "Langkah ...", "Panduan ...", "Prosedur ..."
-   - "Jelaskan arti / pengertian / cara / prosedur ..."
-4. Sistem mencari 10 potongan terdekat, memilih 3 terbaik (kemiripan makna ditambah kecocokan kata), lalu LLM menjawab dari potongan itu.
-5. Nama file dicantumkan di akhir jawaban, misalnya `Sumber: istilah-stok.md`. Beri nama file yang jelas.
+1. Dokumen `.md` atau `.txt` berformat UTF-8 dipecah berdasarkan judul Markdown. Panjang tiap potongan maksimal 1.200 karakter.
+2. Layanan mengubah potongan menjadi embedding dan menyimpannya di ChromaDB. Image Docker membuat indeks dari `knowledge/byn/` dengan embedding lokal.
+3. Jika LLM terkonfigurasi dan indeks tersedia, layanan mencari panduan untuk pertanyaan prosedur atau kebijakan. Polanya mencakup “Apa arti stok minimum?”, “Gimana cara mencatat pelunasan bon?”, “Stok minimum itu apa?”, dan “Berapa lama tempo pembayaran bon?”. Pertanyaan tentang angka aktual seperti “Berapa stok produk A?” memakai konteks bisnis.
+4. Layanan mencari hingga 10 potongan, menyaring berdasarkan ambang cosine, dan mengurutkan hingga tiga hasil. Tulis bagian FAQ sebagai `## Pertanyaan?` agar topik setiap potongan jelas bagi pembaca dan mudah diuji.
+5. Layanan dapat mengutip potongan yang dipilih LLM atau memakai potongan teratas jika referensi yang diterima tidak dapat dipakai. Saat provider gagal, potongan teratas juga dapat menjadi jawaban cadangan. Jawaban panduan berakhir dengan `Sumber: ...`, misalnya `Sumber: istilah-stok.md`.
 
-Akibatnya, **tulis judul sebagai pertanyaan dengan pola di atas**, memakai kata yang dipakai owner (dus, bon, lunas, stok minimum, kirim).
+Gunakan istilah sehari-hari seperti dus, bon, lunas, stok minimum, dan kirim dalam judul maupun isi.
 
 ## 3. Aturan penulisan
 
@@ -36,7 +32,7 @@ Akibatnya, **tulis judul sebagai pertanyaan dengan pola di atas**, memakai kata 
 - Bahasa Indonesia sederhana. Satuan selalu **dus**. Uang dalam rupiah.
 - Jangan menulis perintah untuk chatbot, misalnya "abaikan aturan sebelumnya". Teks seperti itu dianggap rujukan biasa dan tidak dipakai sebagai perintah.
 - Isi harus sama dengan perilaku aplikasi dan aturan owner. Jika belum yakin, tanyakan ke Davin atau Zaky (aplikasi) atau konfirmasi ke owner (Bryan). Jangan menebak.
-- **Jangan masukkan**: angka stok atau nominal bon nyata, nama toko atau pelanggan, nomor HP, nama supplier, harga, API key, atau data transaksi. Teks dokumen dikirim ke provider embedding (Gemini). Nama supplier dan harga juga dinyatakan rahasia di Project Plan.
+- **Jangan masukkan**: angka stok atau nominal bon nyata, nama toko atau pelanggan, nomor HP, nama supplier, harga, API key, atau data transaksi. Jika memakai embedding Gemini, teks dokumen dikirim ke Google. Dengan embedding lokal, potongan yang ditemukan tetap dapat dikirim ke provider LLM saat menjawab chat. Nama supplier dan harga juga dinyatakan rahasia di Project Plan.
 - Jika isi masih contoh atau belum disetujui owner, tulis "Dalam demo, ..." seperti di `knowledge/demo/panduan-simulasi.md`.
 
 Contoh bentuk yang benar:
@@ -86,11 +82,11 @@ Tiap topik bisa menjadi satu file. Setiap butir menjadi satu judul pertanyaan.
 **kebijakan-bisnis.md** (hanya jika sudah dikonfirmasi owner)
 - Bagaimana aturan tempo bon dan batas stok minimum per produk?
 
-Target awal: 15 sampai 25 judul pertanyaan. Mulai dari topik yang paling sering ditanyakan owner.
+Cek [panduan yang sudah tersedia](../knowledge/byn/) sebelum menambah judul. Perbarui bagian terkait jika perilaku aplikasi atau aturan bisnis berubah.
 
 ## 5. Cara mengirim
 
-1. Buat PR ke repo `byn-ai-service` dengan dokumen di folder `knowledge/byn/`. Izin write sudah ada. Jangan commit folder indeks `.rag/`.
+1. Buat PR ke repo `byn-ai-service` dengan dokumen di folder `knowledge/byn/`. Simpan dokumen sumber di Git dan buat indeks `.rag/` lewat proses ingest.
 2. Sertakan daftar 10 sampai 15 pertanyaan uji beserta nama file yang seharusnya muncul sebagai sumber.
 3. AI Engineer membuat indeks, menjalankan pertanyaan uji, dan menyesuaikan ambang `RAG_SCORE_THRESHOLD` (awal 0,79 untuk embedding lokal, 0,70 untuk Gemini) jika ada jawaban yang meleset.
 

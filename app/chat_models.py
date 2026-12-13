@@ -12,8 +12,10 @@ from pydantic import (
 )
 
 MAX_CONTEXT_ITEMS = 50
-Quantity = Annotated[int, Field(strict=True, ge=0)]
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+Quantity = Annotated[int, Field(strict=True, ge=0, le=9007199254740991)]
+Name = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+]
 MAX_ANSWER_LENGTH = 2000
 Intent = Literal["stok", "penjualan", "pembayaran", "lainnya"]
 AnswerType = Literal["data", "no_data", "out_of_scope"]

@@ -77,6 +77,7 @@ class ChatContractTests(unittest.TestCase):
                     "modelLoaded": False,
                     "llmConfigured": False,
                     "ragLoaded": False,
+                    "embeddingProvider": None,
                 },
             },
         )

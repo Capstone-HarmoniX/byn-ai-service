@@ -91,6 +91,18 @@ class LLMChainTests(unittest.TestCase):
     def models_tried(self):
         return [request["model"] for request in self.requests]
 
+    def test_oversized_upstream_response_is_rejected(self):
+        self.upstream(lambda _request: httpx2.Response(200, content=b"x" * 262145))
+        with (
+            patch.dict(os.environ, THREE_PROVIDERS),
+            self.assertRaises(ContractError) as caught,
+        ):
+            llm.openai_compatible_reply(
+                llm.read_llm_chain()[0], "{}", "x", ChatReply, timeout=2
+            )
+        self.assertEqual(caught.exception.status, 503)
+        self.assertIn("terlalu besar", caught.exception.body.responseMessage)
+
     def test_named_providers_fill_in_their_base_url(self):
         with patch.dict(os.environ, THREE_PROVIDERS):
             chain = llm.read_llm_chain()
@@ -301,6 +313,8 @@ class LLMChainTests(unittest.TestCase):
             self.client.post(CHAT, json=PAYLOAD, headers=HEADERS)
         body = self.requests[0]
         self.assertIs(body["stream"], False)
+        self.assertEqual(body["max_tokens"], 2048)
+        self.assertNotIn("productId", body["messages"][1]["content"])
         system = body["messages"][0]["content"]
         self.assertIn("Balas hanya dengan satu objek JSON", system)
         self.assertIn('"answerType"', system)

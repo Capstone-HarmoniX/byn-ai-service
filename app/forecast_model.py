@@ -4,6 +4,8 @@ The model directory holds `model.joblib` (a fitted scikit-learn estimator) and
 `metadata.json`. joblib files are pickles, so only load files from this repo.
 """
 
+import hashlib
+import io
 import json
 import logging
 import math
@@ -196,8 +198,20 @@ class ForecastModel:
         return math.ceil(round(sum(predictions[lead_weeks:]), 6))
 
 
-def read_model(directory: Path) -> ForecastModel:
-    metadata = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
+# Update these pins only after reviewing the exported DS artifacts.
+MODEL_HASH = "61c5a04b0c53bdb0d449f8ac7c1b6371cd94ba93a1c01726a42bbb238dea58fb"
+METADATA_HASH = "788a9d89e0a9c702e42d8837e4445276ad47d3ba67f0281d214e60b3b9dda72f"
+
+
+def read_model(directory: Path, *, verify: bool = False) -> ForecastModel:
+    raw = (directory / "metadata.json").read_bytes().replace(b"\r\n", b"\n")
+    binary = (directory / "model.joblib").read_bytes()
+    if verify and (
+        hashlib.sha256(binary).hexdigest() != MODEL_HASH
+        or hashlib.sha256(raw).hexdigest() != METADATA_HASH
+    ):
+        raise ValueError("Forecast artifact checksum mismatch")
+    metadata = json.loads(raw)
     features = metadata["features"]
     if not isinstance(features, list) or not features:
         raise ValueError("features must be a non-empty list")
@@ -229,7 +243,7 @@ def read_model(directory: Path) -> ForecastModel:
             trained_with,
             sklearn.__version__,
         )
-    estimator = joblib.load(directory / "model.joblib")
+    estimator = joblib.load(io.BytesIO(binary))
     if not callable(getattr(estimator, "predict", None)):
         raise TypeError("model.joblib has no predict()")
     expected = getattr(estimator, "n_features_in_", len(features))
@@ -252,8 +266,10 @@ def read_model(directory: Path) -> ForecastModel:
     )
 
 
-def load_forecast_model() -> ForecastModel | None:
+def load_forecast_model(*, verify: bool = False) -> ForecastModel | None:
     directory = Path(os.getenv("MODEL_DIR", "").strip() or DEFAULT_MODEL_DIR)
+    if verify:
+        return read_model(directory, verify=True)
     try:
         if not (directory / "model.joblib").is_file():
             logger.info("No forecast model in %s; using baseline", directory)

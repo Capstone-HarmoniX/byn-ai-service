@@ -11,21 +11,23 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
-      id-token: write # Codecov OIDC upload, no CODECOV_TOKEN secret needed
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
           version: "0.13.1"
           python-version: "3.11"
       - run: uv sync --locked
-      - run: uv run --locked ruff check app tests
-      - run: uv run --locked ruff format --check app tests
+      - run: uv run --locked ruff check app tests evaluate_chat.py
+      - run: uv run --locked ruff format --check app tests evaluate_chat.py
       - name: Download local embedding model
         run: uv run --locked python -c "from app.rag.embeddings import LocalEmbedder; LocalEmbedder().load()"
       - run: uv run --locked coverage run -m unittest discover -s tests -v
+      - run: uv run --locked python evaluate_chat.py
+        env:
+          HF_HUB_OFFLINE: "1"
       - name: Coverage report
         run: |
           uv run --locked coverage xml
@@ -35,9 +37,31 @@ jobs:
             uv run --locked coverage report
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage
+          path: coverage.xml
+          retention-days: 1
+          if-no-files-found: error
+
+  coverage:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: coverage
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           use_oidc: true
+          disable_search: true
           files: ./coverage.xml
           flags: ai-service
 
@@ -46,16 +70,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: docker build -t byn-ai-service .
-      - name: Start container and check health
+      - name: Check Swagger, health and local models offline
         run: |
-          docker run -d --name ai -p 8000:8000 -e AI_SERVICE_API_KEY=ci-key byn-ai-service
-          for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8000/api/v1/health; then
-              # The image ships a RAG index built with the local embedding model.
-              docker logs ai 2>&1 | grep -q "Loaded local embedding model" && exit 0
-            fi
-            sleep 2
+          for mode in demo production; do
+            docker run --rm -i --network none -e APP_ENV="$mode" \
+              -e AI_SERVICE_API_KEY=test-only-fixture-0123456789-abcdef \
+              byn-ai-service python - < tests/smoke_container.py
           done
-          docker logs ai
-          exit 1
