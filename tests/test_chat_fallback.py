@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from app.chat_models import ChatReply
 from app.contracts import ContractError
 from app.main import app
 
@@ -77,6 +78,157 @@ class ChatFallbackTests(unittest.TestCase):
             response = self.ask(question, context)
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()["data"]
+
+    def test_untrusted_claims_are_rebuilt_without_logging_input(self):
+        cases = [
+            (
+                "stok",
+                "Bukannya stok Produk A 6 dus?",
+                "Produk A 6 dus.",
+                "Produk A: 35 dus",
+                "6 dus",
+            ),
+            (
+                "pembayaran",
+                "Berapa bon TOKO-002?",
+                "TOKO-002 Rp300.000.",
+                "TOKO-002 Rp480.000",
+                "300.000",
+            ),
+            (
+                "penjualan",
+                "Total penjualan?",
+                "Total 99 dus.",
+                "total 88 dus",
+                "99 dus",
+            ),
+        ]
+        for intent, question, claim, expected, forbidden in cases:
+            reply = ChatReply(intent=intent, answerType="data", answer=claim)
+            with (
+                self.subTest(question=question),
+                patch("app.chat.ask_llm", return_value=(reply, None)),
+                self.assertLogs("app.chat") as logs,
+            ):
+                data = self.ask(question).json()["data"]
+                self.assertIn(expected, data["answer"])
+                self.assertNotIn(forbidden, data["answer"])
+                messages = " ".join(logs.output)
+                self.assertIn("mode=context_rendered", messages)
+                self.assertIn("duration_ms=", messages)
+                self.assertNotIn(question, messages)
+                self.assertNotIn("TOKO-002", messages)
+
+    def test_unknown_item_or_missing_revenue_is_not_invented(self):
+        for intent, question in [
+            ("stok", "Berapa stok Produk Z?"),
+            ("stok", "Berapa stok Aqua sekarang?"),
+            ("pembayaran", "Bon TOKO-999?"),
+            ("pembayaran", "Berapa total bon TOKO-002 dan TOKO-999?"),
+            ("penjualan", "Berapa omzet?"),
+        ]:
+            reply = ChatReply(intent=intent, answerType="data", answer="Rp500.000")
+            with (
+                self.subTest(question=question),
+                patch("app.chat.ask_llm", return_value=(reply, None)),
+            ):
+                self.assertEqual(
+                    self.ask(question).json()["data"]["answerType"], "no_data"
+                )
+
+    def test_answers_specific_operations_from_context(self):
+        context = {
+            **CONTEXT,
+            "stock": [
+                *CONTEXT["stock"],
+                {
+                    "productId": "PRD-C",
+                    "productName": "Produk C",
+                    "stockDus": 0,
+                    "minStockDus": 0,
+                },
+            ],
+        }
+        cases = [
+            (
+                "stok",
+                "Berapa sisa stok Produk B setelah kirim 4 dus?",
+                "Stok Produk B 6 dus.",
+                "Sisa stok Produk B setelah kirim 4 dus adalah 2 dus.",
+            ),
+            (
+                "stok",
+                "Produk mana yang stoknya habis?",
+                "Stok Produk B 6 dus.",
+                "Stok habis: Produk C.",
+            ),
+            (
+                "stok",
+                "Berapa stok minimum Produk A?",
+                "Stok Produk A 35 dus.",
+                "Stok minimum Produk A: 10 dus.",
+            ),
+            (
+                "pembayaran",
+                "Toko mana yang punya bon tertua?",
+                "Bon tertua TOKO-001.",
+                "Bon tertua sejak 14 Nov 2026: TOKO-002.",
+            ),
+        ]
+        for intent, question, claim, expected in cases:
+            reply = ChatReply(intent=intent, answerType="data", answer=claim)
+            with (
+                self.subTest(question=question),
+                patch("app.chat.ask_llm", return_value=(reply, None)),
+            ):
+                response = self.ask(question, context)
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()["data"]["answer"], expected)
+
+    def test_short_receivable_status_does_not_replace_requested_amount(self):
+        context = {"receivables": [CONTEXT["receivables"][0]]}
+        reply = ChatReply(
+            intent="pembayaran", answerType="data", answer="TOKO-001 masih bon."
+        )
+        with patch("app.chat.ask_llm", return_value=(reply, None)):
+            data = self.ask("Berapa bon TOKO-001?", context).json()["data"]
+        self.assertIn("TOKO-001 Rp300.000", data["answer"])
+
+    def test_scopes_named_sales_and_receivables_before_limiting_results(self):
+        context = {
+            "salesSummary": {
+                **CONTEXT["salesSummary"],
+                "topProducts": [
+                    *[
+                        {"productName": f"Peringkat {i}", "soldDus": 8}
+                        for i in range(10)
+                    ],
+                    {"productName": "Teh", "soldDus": 8},
+                ],
+            },
+            "receivables": [
+                *CONTEXT["receivables"],
+                dict(CONTEXT["receivables"][0], customerRef="AGEN-11", totalBonRp=10),
+            ],
+        }
+        for intent, question, expected, unrelated in [
+            ("penjualan", "Berapa dus Teh terjual?", "Teh 8 dus", "Peringkat"),
+            ("pembayaran", "Berapa bon AGEN-11?", "AGEN-11 Rp10", "TOKO-"),
+        ]:
+            reply = ChatReply(intent=intent, answerType="data", answer="100")
+            with (
+                self.subTest(question=question),
+                patch("app.chat.ask_llm", return_value=(reply, None)),
+            ):
+                answer = self.ask(question, context).json()["data"]["answer"]
+                self.assertIn(expected, answer)
+                self.assertNotIn(unrelated, answer)
+
+    def test_long_fallback_respects_response_limit(self):
+        context = {"stock": [dict(CONTEXT["stock"][0], productName="X" * 2200)]}
+        answer = self.answer("Stok semua produk?", context)["answer"]
+        self.assertLessEqual(len(answer), 2000)
+        self.assertIn("layanan AI sedang tidak tersedia", answer)
 
     def test_answers_named_product_stock_from_context(self):
         data = self.answer("Berapa dus stok Produk A sekarang?")

@@ -54,9 +54,9 @@ RAG_INSTRUCTION = (
 # branch must open the question and the second may appear anywhere in it.
 GUIDANCE_QUESTION = re.compile(
     r"(?:(?:tolong|mohon|min|kak|bang|pak|bu),?\s+)?"
-    r"(?:apa (?:arti|maksud|definisi|yang (?:harus |perlu )?(?:di)?lakukan)|"
+    r"(?:apa (?:arti|maksud|definisi|beda|perbedaan|yang terjadi jika|yang (?:harus |perlu )?(?:di)?lakukan)|"
     r"apa(?: sih)? itu|"
-    r"(?:bagaimana|gimana|gmn|bgmn) (?:cara|langkah|membaca|baca|melakukan|"
+    r"(?:bagaimana|gimana|gmn|bgmn) (?:menentukan|pengiriman memengaruhi|barang masuk memengaruhi|cara|langkah|membaca|baca|melakukan|"
     r"memeriksa|periksa|mengecek|cek|menghitung|hitung|mencatat|catat|mengubah|ubah)|"
     r"kenapa|mengapa|maksud(?:nya)?|arti(?:nya)?|"
     r"cara|langkah|panduan|prosedur|jelaskan (?:arti|pengertian|cara|prosedur))\b"
@@ -202,7 +202,14 @@ def topic_intent(question: str) -> Intent:
 def matching_documents(question: str, rag: RagIndex | None) -> list[RagDocument]:
     if rag is None or not should_search_documents(question):
         return []
-    return rag.search(question)
+    started = time.perf_counter()
+    documents = rag.search(question)
+    logger.info(
+        "rag hits=%d duration_ms=%.1f",
+        len(documents),
+        (time.perf_counter() - started) * 1000,
+    )
+    return documents
 
 
 def _document_reply(
@@ -218,14 +225,13 @@ def _document_reply(
 
 
 def ask_llm(
-    payload: ChatRequest, rag: RagIndex | None = None
+    payload: ChatRequest, documents: list[RagDocument]
 ) -> tuple[ChatReply, RagDocument | None]:
     chain = order_chain(read_llm_chain(), read_strategy())
     if not chain:
         raise ContractError(503, "14", "Layanan LLM belum dikonfigurasi.")
 
     context = payload.model_dump(mode="json", exclude={"sessionId"}, exclude_none=True)
-    documents = matching_documents(payload.question, rag)
     instruction = SYSTEM_INSTRUCTION
     schema: type[ChatReply] = ChatReply
     if documents:
@@ -259,7 +265,8 @@ def ask_llm(
             cited or documents[0]
         )
     if cited is not None and reply.answerType == "data":
-        return reply, cited
+        # A valid ID alone cannot verify the generated policy or its numbers.
+        return _document_reply(payload.question, reply, cited), cited
     return reply, None
 
 

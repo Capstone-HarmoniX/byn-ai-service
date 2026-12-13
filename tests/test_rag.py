@@ -326,6 +326,39 @@ class RagChatTests(unittest.TestCase):
         self.assertEqual(data["answer"], "Stok Produk A 35 dus.")
         self.assertNotIn("Sumber:", data["answer"])
 
+    def test_citation_cannot_validate_a_fabricated_policy(self):
+        reply = {
+            "intent": "pembayaran",
+            "answerType": "data",
+            "answer": "Bon harus lunas dalam 99 bulan.",
+            "referenceId": 1,
+        }
+        with (
+            patch.object(
+                RagIndex,
+                "search",
+                return_value=[RagDocument("bon.md", "Tempo bon adalah 2 minggu.")],
+            ),
+            patch("app.gemini.generate_reply", return_value=json.dumps(reply)),
+        ):
+            data = self.post_chat("Berapa lama tempo pembayaran bon?").json()["data"]
+        self.assertEqual(data["answer"], "Tempo bon adalah 2 minggu.\n\nSumber: bon.md")
+
+    def test_outage_does_not_repeat_retrieval(self):
+        with (
+            patch.object(
+                RagIndex,
+                "search",
+                return_value=[RagDocument("stok.md", "Ambang stok.")],
+            ) as search,
+            patch(
+                "app.gemini.generate_reply",
+                side_effect=ContractError(503, "14", "down"),
+            ),
+        ):
+            self.assertEqual(self.post_chat().status_code, 200)
+            search.assert_called_once()
+
     def test_policy_question_searches_documents(self):
         reply = {
             "intent": "pembayaran",
@@ -364,6 +397,7 @@ class RagChatTests(unittest.TestCase):
         response = self.client.get("/api/v1/health")
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["data"]["ragLoaded"])
+        self.assertEqual(response.json()["data"]["embeddingProvider"], "gemini")
 
     def test_live_quantity_question_cannot_use_documents_as_data(self):
         def generate(**kwargs):
@@ -394,7 +428,7 @@ class RagChatTests(unittest.TestCase):
         }
         with (
             patch.object(
-                RagIndex, "search", return_value=[RagDocument(source, "Stok")]
+                RagIndex, "search", return_value=[RagDocument(source, "Stok" * 500)]
             ),
             patch("app.gemini.generate_reply", return_value=json.dumps(reply)),
         ):

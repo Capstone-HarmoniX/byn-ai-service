@@ -14,6 +14,7 @@ from .dashboard import router as dashboard_router
 from .forecast_model import load_forecast_model
 from .llm import read_llm_chain
 from .predict import router as predict_router
+from .rag.embeddings import LocalEmbedder
 from .rag.vectorstore import open_rag_index
 
 logger = logging.getLogger(__name__)
@@ -53,6 +54,7 @@ class HealthStatus(BaseModel):
     modelLoaded: bool
     llmConfigured: bool
     ragLoaded: bool
+    embeddingProvider: Literal["local", "gemini"] | None
 
 
 @app.exception_handler(ContractError)
@@ -93,12 +95,19 @@ async def health() -> dict[str, str]:
 
 @app.get("/api/v1/health", tags=["Health"])
 async def service_health(request: Request) -> ApiResponse[HealthStatus]:
+    rag = getattr(request.app.state, "rag", None)
+    ready = bool(rag and rag.limit)
     return ApiResponse(
         responseMessage="Layanan aktif.",
         responseCode="00",
         data=HealthStatus(
             modelLoaded=getattr(request.app.state, "forecast", None) is not None,
             llmConfigured=bool(read_llm_chain()),
-            ragLoaded=getattr(request.app.state, "rag", None) is not None,
+            ragLoaded=ready,
+            embeddingProvider=(
+                "local" if isinstance(rag.embedder, LocalEmbedder) else "gemini"
+            )
+            if ready
+            else None,
         ),
     )
