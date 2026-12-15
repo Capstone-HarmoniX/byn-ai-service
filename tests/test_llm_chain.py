@@ -318,6 +318,21 @@ class LLMChainTests(unittest.TestCase):
         system = body["messages"][0]["content"]
         self.assertIn("Balas hanya dengan satu objek JSON", system)
         self.assertIn('"answerType"', system)
+        self.assertIn(llm.FEW_SHOT_EXAMPLES, system)
+
+    def test_few_shot_replies_fit_the_schema_and_cover_every_label(self):
+        replies = [
+            ChatReply.model_validate_json(line.removeprefix("Balasan: "))
+            for line in llm.FEW_SHOT_EXAMPLES.splitlines()
+            if line.startswith("Balasan: ")
+        ]
+        self.assertEqual(
+            {reply.intent for reply in replies},
+            {"stok", "penjualan", "pembayaran", "lainnya"},
+        )
+        self.assertEqual(
+            {reply.answerType for reply in replies}, {"data", "no_data", "out_of_scope"}
+        )
 
     def test_reply_wrapped_in_a_code_fence_is_accepted(self):
         fenced = f"```json\n{json.dumps(REPLY)}\n```"
