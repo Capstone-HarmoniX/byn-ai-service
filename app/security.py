@@ -71,10 +71,13 @@ def validate_settings(mode: str) -> frozenset[UUID]:
             or parsed.query
             or parsed.fragment
             or parsed.netloc.lower() not in {parsed.hostname, parsed.hostname + ":443"}
-            or (mode == "production" and parsed.hostname not in hosts)
         ):
             raise ValueError(
                 "Expected trusted HTTPS upstream on port 443. Check ALLOWED_UPSTREAM_HOSTS"
+            )
+        if mode == "production" and parsed.hostname not in hosts:
+            raise ValueError(
+                f"Add {parsed.hostname} to ALLOWED_UPSTREAM_HOSTS (comma-separated)"
             )
     return frozenset(
         UUID(s.strip())
