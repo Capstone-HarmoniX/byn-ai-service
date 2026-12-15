@@ -220,7 +220,8 @@ Paket gratis Render tidur saat tidak dipakai, sehingga request pertama bisa lamb
 | Gejala | Penyebab umum | Solusi |
 | --- | --- | --- |
 | Container berhenti saat start, semua endpoint tidak bisa dipanggil | Di mode production, `AI_SERVICE_API_KEY` kurang dari 32 karakter atau host upstream belum ada di `ALLOWED_UPSTREAM_HOSTS` | Jalankan `docker logs byn-ai`. Pesan error menyebut key atau hostname yang perlu ditambahkan. Lihat [VPS dengan Docker](#vps-dengan-docker). |
-| `/docs` membalas 404 | Mode production mematikan Swagger | Isi `ENABLE_DOCS=true` atau gunakan `APP_ENV=demo`. | LLM belum dikonfigurasi, key salah, atau provider timeout | Cek `llmConfigured`, konfigurasi provider, dan error percobaan provider di log. |
+| `/docs` membalas 404 | Mode production mematikan Swagger | Isi `ENABLE_DOCS=true` atau gunakan `APP_ENV=demo`. |
+| Chat membalas 503 kode `14` | LLM belum dikonfigurasi, key salah, atau provider timeout | Cek `llmConfigured`, konfigurasi provider, dan error percobaan provider di log. |
 | Chat membalas 429 kode `15` | Kuota model gratis habis | Tunggu, ganti model, atau aktifkan `CHAT_FALLBACK=true`. |
 | Chat lambat lebih dari 20 detik | Model gratis sibuk | Coba model lain. Batas backend 30 detik. |
 | 401 kode `16` | `X-API-Key` tidak sama dengan `AI_SERVICE_API_KEY` | Samakan nilai di layanan ini dan di backend. |
