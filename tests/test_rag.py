@@ -287,6 +287,42 @@ class RagChatTests(unittest.TestCase):
             self.assertEqual(data["answerType"], answer_type)
             self.assertNotIn("Sumber:", data["answer"])
 
+    def test_uncited_claim_is_replaced_only_by_a_passage_on_the_subject(self):
+        passages = [RagDocument("bon.md", "Bon tertua adalah bon belum lunas.")]
+        bills = [
+            {
+                "customerRef": "TOKO-001",
+                "totalBonRp": 300000,
+                "oldestBonDate": "2026-11-16",
+            }
+        ]
+        reply = {
+            "intent": "pembayaran",
+            "answerType": "data",
+            "answer": "Klaim tanpa rujukan.",
+            "referenceId": None,
+        }
+        for question, expected in (
+            ("Apa itu bon tertua?", "data"),
+            ("Apa itu bon cabe?", "no_data"),
+        ):
+            for context in (PAYLOAD["context"], {"receivables": bills}):
+                with (
+                    self.subTest(question=question, context=list(context)),
+                    patch.object(RagIndex, "search", return_value=passages),
+                    patch("app.gemini.generate_reply", return_value=json.dumps(reply)),
+                ):
+                    response = self.client.post(
+                        "/api/v1/chat",
+                        json={**PAYLOAD, "question": question, "context": context},
+                        headers={"X-API-Key": "chat-test-key"},
+                    )
+                self.assertEqual(response.status_code, 200, response.text)
+                data = response.json()["data"]
+                self.assertEqual(data["answerType"], expected)
+                self.assertNotIn(reply["answer"], data["answer"])
+                self.assertEqual("Sumber: bon.md" in data["answer"], expected == "data")
+
     def test_outage_does_not_quote_a_passage_that_misses_the_subject(self):
         passages = [RagDocument("bon.md", "Bon tertua adalah bon belum lunas.")]
         with (
