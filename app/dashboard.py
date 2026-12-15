@@ -153,7 +153,7 @@ ProductId = Annotated[UUID, Query()]
 HorizonWeeks = Annotated[int, Query(ge=1, le=2)]
 router = APIRouter(
     prefix="/api/v1/dashboard",
-    tags=["Dashboard v2"],
+    tags=["Dashboard v1"],
     route_class=DashboardRoute,
     responses={
         400: {"model": DashboardErrorResponse, "description": "Query tidak valid"},

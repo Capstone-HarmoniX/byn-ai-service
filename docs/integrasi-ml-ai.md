@@ -11,7 +11,7 @@ Ada dua fitur AI. Keduanya dipanggil dari backend Next.js ([`stock-fs-app`](http
 | Prediksi kebutuhan stok | Kartu prediksi di dashboard | `GET /api/v1/predictions/stock` | `POST /api/v1/predict/stock` |
 | AI Business Assistant | Layar Asisten | `POST /api/v1/chat` | `POST /api/v1/chat` |
 
-Untuk kedua alur tersebut, Next.js membaca database dan FastAPI menerima data yang diperlukan per request. Dalam konteks piutang, Next.js mengirim kode toko seperti `TOKO-001` dan mengembalikan namanya setelah jawaban diterima. Rute prediksi mingguan dan template dashboard v2 dijelaskan di [bagian integrasi dashboard v2](#integrasi-dashboard-v2).
+Untuk kedua alur tersebut, Next.js membaca database dan FastAPI menerima data yang diperlukan per request. Dalam konteks piutang, Next.js mengirim kode toko seperti `TOKO-001` dan mengembalikan namanya setelah jawaban diterima. Rute prediksi mingguan dan template dashboard v1 dijelaskan di [bagian integrasi dashboard v1](#integrasi-dashboard-v1).
 
 ## 2. Alur prediksi stok
 
@@ -56,9 +56,9 @@ Rumus yang sama dipakai untuk model dan baseline:
 
 Model dilatih per minggu, sedangkan API menerima riwayat harian dan horizon dalam hari. Layanan menjumlahkan riwayat harian menjadi blok 7 hari, membentuk fitur dari empat lag mingguan, rata-rata empat minggu, dan kalender sesuai [metadata model](../models/stock_forecast/metadata.json), memprediksi per minggu, lalu mengubah hasilnya ke `horizonDays`. Hasil prediksi saat ini bersifat demonstrasi, karena model dilatih dengan data simulasi.
 
-### Integrasi dashboard v2
+### Integrasi dashboard v1
 
-Panggilan antarlayanan ke `POST /api/v1/predict/stock/weekly` memakai `Content-Type: application/json` dan `X-API-Key: <AI_SERVICE_API_KEY>`. Gunakan timeout 15 detik, mengikuti integrasi prediksi yang sudah ada. Route `GET` dashboard tersedia sebagai [template FastAPI](#template-endpoint-dashboard-v2) dan memakai Supabase JWT.
+Panggilan antarlayanan ke `POST /api/v1/predict/stock/weekly` memakai `Content-Type: application/json` dan `X-API-Key: <AI_SERVICE_API_KEY>`. Gunakan timeout 15 detik, mengikuti integrasi prediksi yang sudah ada. Route `GET` dashboard tersedia sebagai [template FastAPI](#template-endpoint-dashboard-v1) dan memakai Supabase JWT.
 
 ```json
 {
@@ -87,7 +87,7 @@ Respons sukses memakai envelope `responseCode: "00"`. `data` memuat `modelName`,
 
 Input mingguan tidak valid menghasilkan HTTP 400. Key yang tidak valid menghasilkan 401. Model tidak tersedia, metadata model dengan horizon selain 1 minggu, atau kegagalan inferensi menghasilkan 503 dengan kode `14`. Saat prediksi gagal atau timeout, backend dapat mengisi `predictedDemandDus: null` dan `predictionStatus: "unavailable"` sambil tetap mengembalikan stok aktual. Model final perlu dilatih dengan permintaan pesanan per minggu kalender dan diuji ulang dari notebook, terutama untuk horizon dua minggu yang memakai prediksi sebelumnya.
 
-### Template endpoint dashboard v2
+### Template endpoint dashboard v1
 
 Kedelapan route `GET` terdaftar di `/docs` dan `/openapi.json` FastAPI. Panduan ini menjelaskan kontrak template dan cara memakai hasil prediksi mingguan. Integrasi harian pada Next.js tetap memakai `/api/v1/predict/stock`. Semua path berikut memakai prefix `/api/v1/dashboard`.
 

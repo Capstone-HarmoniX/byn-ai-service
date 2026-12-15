@@ -10,7 +10,7 @@ Endpoint POST untuk chat dan prediksi menerima JSON dengan `Content-Type: applic
 
 Batas POST adalah 2 MiB (413) dengan waktu unggah 15 detik (408). Nama produk, ID produk chat dan referensi pelanggan maksimal 200 karakter. Jumlah masukan berupa bilangan bulat dari 0 sampai 9.007.199.254.740.991. Saat kuota lokal habis, tunggu sesuai `Retry-After` pada HTTP 429. HTTP 503 juga bisa berarti kapasitas worker sedang penuh. Sertakan `X-Request-ID` dari respons saat melaporkan masalah.
 
-Health, chat, dan prediksi memakai amplop berikut. `data` bernilai `null` saat gagal. Route dashboard memakai Bearer JWT dan format respons tersendiri. Lihat [template dashboard v2](integrasi-ml-ai.md#template-endpoint-dashboard-v2).
+Health, chat, dan prediksi memakai amplop berikut. `data` bernilai `null` saat gagal. Route dashboard memakai Bearer JWT dan format respons tersendiri. Lihat [template dashboard v1](integrasi-ml-ai.md#template-endpoint-dashboard-v1).
 
 ```json
 { "responseMessage": "Jawaban berhasil dibuat.", "responseCode": "00", "data": {} }
@@ -94,7 +94,7 @@ Jika rantai LLM yang terkonfigurasi berakhir dengan kode `14` atau `15`, layanan
 
 ## Prediksi kebutuhan stok
 
-Untuk dashboard v2, backend dapat memakai `POST /api/v1/predict/stock/weekly` dengan riwayat permintaan pesanan per minggu dan horizon 1 atau 2 minggu. Contoh request serta penanganan prediksi kosong ada di [panduan integrasi dashboard v2](integrasi-ml-ai.md#integrasi-dashboard-v2).
+Untuk dashboard v1, backend dapat memakai `POST /api/v1/predict/stock/weekly` dengan riwayat permintaan pesanan per minggu dan horizon 1 atau 2 minggu. Contoh request serta penanganan prediksi kosong ada di [panduan integrasi dashboard v1](integrasi-ml-ai.md#integrasi-dashboard-v1).
 
 `POST /api/v1/predict/stock` menerima `horizonDays` (1 sampai 30) dan hingga 50 produk. Tiap produk membawa `currentStockDus`, `minStockDus` (default 0), dan `salesHistory` berisi 14 hingga 366 entri `{date, qtyDus}` dengan satu entri per tanggal. Tanggal ganda ditolak dengan kode `12`.
 
