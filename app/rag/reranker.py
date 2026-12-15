@@ -44,6 +44,74 @@ GENERIC = STOP_WORDS | {
     "arti",
     "aplikasi",
 }
+# Wording that says how a question is asked, not what it is about. Kept apart
+# from GENERIC so it does not change the ranking.
+FILLER = frozenset(
+    [
+        "baca",
+        "baru",
+        "batalin",
+        "bikin",
+        "bisa",
+        "buat",
+        "caranya",
+        "catat",
+        "cek",
+        "dicek",
+        "dilakukan",
+        "dong",
+        "gak",
+        "gimana",
+        "gini",
+        "harus",
+        "input",
+        "isi",
+        "jadi",
+        "jatuh",
+        "jelaskan",
+        "jika",
+        "kak",
+        "kalau",
+        "kalo",
+        "kapan",
+        "kok",
+        "lakukan",
+        "langkah",
+        "lihat",
+        "liat",
+        "maksud",
+        "maksudnya",
+        "masukin",
+        "melakukan",
+        "melihat",
+        "memeriksa",
+        "mengecek",
+        "mengisi",
+        "mohon",
+        "nambah",
+        "nambahin",
+        "ngecek",
+        "ngisi",
+        "nggak",
+        "nyatet",
+        "pak",
+        "pakai",
+        "panduan",
+        "perlu",
+        "prosedur",
+        "sama",
+        "setelah",
+        "sih",
+        "sudah",
+        "supaya",
+        "tambah",
+        "tidak",
+        "tolong",
+        "ubah",
+        "udah",
+        "ya",
+    ]
+)
 
 
 def concepts(text: str) -> set[str]:
@@ -52,6 +120,17 @@ def concepts(text: str) -> set[str]:
         for word in TOKEN.findall(text.casefold())
         if word not in GENERIC
     }
+
+
+def covers_question(question: str, documents: list[RagDocument]) -> bool:
+    """Whether the passages mention every subject word of the question.
+
+    Embeddings place "bon cabe" next to "bon tertua". The unmatched word is what
+    shows that the passage is about something else.
+    """
+    asked = concepts(question) - FILLER
+    known = set().union(*(concepts(document.text) for document in documents))
+    return bool(asked) and asked <= known
 
 
 def rerank_documents(
