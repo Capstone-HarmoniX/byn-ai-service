@@ -21,7 +21,7 @@ Semua konfigurasi lewat environment variable. `.env` sudah ada di `.gitignore`, 
 | `RAG_EMBEDDING_PROVIDER` | Tidak | `gemini` (default) atau `local`. `local` memakai model Hugging Face `intfloat/multilingual-e5-small` di dalam layanan, tanpa key. Image Docker memakai `local`. |
 | `RAG_EMBEDDING_API_KEY` | Untuk RAG Gemini | Key Gemini untuk embedding. Jika kosong, memakai `GEMINI_API_KEY`, atau `LLM_API_KEY` saat provider Gemini. Tidak dipakai oleh `local`. |
 | `RAG_SCORE_THRESHOLD` | Tidak | Ambang cosine similarity 0 sampai 1. Default `0.79` untuk `local` dan `0.70` untuk Gemini. |
-| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Untuk dashboard v2 | Dipakai untuk memverifikasi Bearer JWT melalui Supabase Auth. |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Untuk dashboard v1 | Dipakai untuk memverifikasi Bearer JWT melalui Supabase Auth. |
 | `MODEL_DIR` | Tidak | Folder model prediksi. Default `models/stock_forecast/`. |
 | `LOG_LEVEL` | Tidak | Default `INFO`. |
 | `PORT` | Tidak | Port uvicorn di Docker. Default 8000. |
@@ -209,7 +209,7 @@ app/
 ├── gemini.py           # klien Gemini
 ├── fallback.py         # verifikasi fakta dan jawaban cadangan
 ├── predict.py          # prediksi harian, baseline, dan prediksi mingguan
-├── dashboard.py        # template dashboard v2
+├── dashboard.py        # template dashboard v1
 ├── forecast_model.py   # pemuat model joblib dan fitur mingguan
 └── rag/                # chunking, embedding, ChromaDB, reranker, ingest
 knowledge/byn/          # dokumen panduan yang diindeks saat build Docker

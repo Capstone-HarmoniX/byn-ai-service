@@ -39,7 +39,7 @@ Buka [status layanan](http://127.0.0.1:8000/api/v1/health), lalu pilih **Authori
 | --- | --- |
 | `POST /api/v1/chat` | [Memeriksa bon dua toko](docs/api.md#contoh-pertanyaan-tentang-bon) |
 | `POST /api/v1/predict/stock` | [Menghitung kebutuhan tujuh hari](docs/api.md#contoh-prediksi-tujuh-hari) |
-| `POST /api/v1/predict/stock/weekly` | [Memprediksi permintaan dari empat minggu riwayat](docs/integrasi-ml-ai.md#integrasi-dashboard-v2) |
+| `POST /api/v1/predict/stock/weekly` | [Memprediksi permintaan dari empat minggu riwayat](docs/integrasi-ml-ai.md#integrasi-dashboard-v1) |
 
 ## Evaluasi
 
