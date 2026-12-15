@@ -90,3 +90,18 @@ uv run --env-file .env python evaluate_chat.py --live
 `LOOKALIKE_QUESTIONS` di [skrip evaluasi](../evaluate_chat.py) berisi 34 pertanyaan seperti "Apa itu bon cabe?" dan "Cara membatalkan pesanan Gojek". Pencarian embedding menemukan panduan untuk 28 di antaranya. [Aturan kecocokan](../app/rag/reranker.py) menolak seluruhnya dan tetap meloloskan 26 pertanyaan panduan acuan. CI gagal jika salah satu hasil ini berubah.
 
 Aturan mencocokkan kata, jadi pertanyaan sah dengan kata yang tidak ada di panduan, misalnya "grafik" atau "laris", tidak dikutip jika LLM menolaknya. Jika LLM menerimanya, jawabannya tetap tampil.
+
+## Uji Gemini pada 15 Desember 2026
+
+- Model: `gemini-3.5-flash-lite` lewat Gemini API paket gratis, tanpa model cadangan.
+- Cara uji: 28 pertanyaan dari `evaluate_chat.py --live`, dengan jeda 5 detik sebelum setiap panggilan LLM.
+
+| Jenis pertanyaan | Lulus | Gagal |
+| --- | ---: | --- |
+| Di luar konteks | 9/10 | "Rekomendasikan film horor yang bagus." HTTP 503 |
+| Mirip istilah BYN | 11/12 | "Apa itu saham?" HTTP 503 |
+| Pertanyaan usaha | 6/6 | Tidak ada |
+
+Kedua kegagalan berasal dari server Gemini yang sibuk. Layanan production memakai model cadangan untuk kasus ini. Median waktu respons LLM 1,7 detik, dan yang terlama 12 detik.
+
+`gemini-4-hydrogen` tidak dipakai karena beberapa permintaan melewati batas waktu pada hari pengujian.

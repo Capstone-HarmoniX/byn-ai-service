@@ -4,7 +4,7 @@
 
 BYN Jaya Perkasa Grosir menjual minuman per dus kepada toko Madura dan agen. Layanan FastAPI ini membantu pemilik menentukan jumlah pesanan ulang dan memeriksa stok, penjualan, serta bon dari aplikasi BYN.
 
-[Mulai cepat](#mulai-cepat) · [Contoh API](docs/api.md) · [Evaluasi](#evaluasi) · [Integrasi web](docs/integrasi-ml-ai.md) · [Deploy](docs/operasional.md#deploy)
+[Mulai cepat](#mulai-cepat) · [Model ML dan perbandingan](#machine-learning-ml-untuk-prediksi-stok) · [Chatbot Gemini](#fitur-ai-generatif) · [Contoh API](docs/api.md) · [Integrasi web](docs/integrasi-ml-ai.md) · [Deploy](docs/operasional.md#deploy)
 
 ## Cara kerja
 
@@ -41,24 +41,97 @@ Buka [status layanan](http://127.0.0.1:8000/api/v1/health), lalu pilih **Authori
 | `POST /api/v1/predict/stock` | [Menghitung kebutuhan tujuh hari](docs/api.md#contoh-prediksi-tujuh-hari) |
 | `POST /api/v1/predict/stock/weekly` | [Memprediksi permintaan dari empat minggu riwayat](docs/integrasi-ml-ai.md#integrasi-dashboard-v1) |
 
-## Evaluasi
+## Machine Learning (ML) untuk prediksi stok
 
-### Prediksi stok
+**Model aktif: Pooled Huber v1.0.0.** Model memperkirakan permintaan per produk dalam dus. Layanan memakai estimasi tersebut bersama stok tersedia dan stok minimum untuk menghitung jumlah yang disarankan untuk dipesan ulang.
 
-Tim Data Science menyiapkan simulasi delapan SKU dari data FMCG. Saat memproses riwayat harian, layanan memvalidasi tanggal dan kuantitas, menjumlahkan penjualan dalam empat blok tujuh hari, lalu membentuk fitur rasio dan kalender. Hari tanpa entri dihitung nol dus. [Detail fitur dan horizon](models/stock_forecast/README.md)
+[Lihat contoh prediksi dari riwayat penjualan hingga saran restock](#contoh-prediksi-stok-dari-awal-sampai-akhir)
 
-Dalam [eksperimen awal](https://github.com/Capstone-HarmoniX/byn-ai-service/blob/6a43548667f2dd2083ac04e618ebe03f3c7f2a1c/README.md#data-preprocessing-dan-evaluasi-model), tim membandingkan empat model pada 200 observasi SKU-minggu selama 14 Juli–29 Desember 2024. MAE mengukur rata-rata kesalahan absolut dalam dus per SKU per minggu. Semakin kecil nilainya, semakin dekat prediksi dengan data uji.
+### Contoh prediksi stok dari awal sampai akhir
 
-| Model | MAE 1 minggu (dus) | MAE 2 minggu (dus) |
+Produk demo `DEMO-001` punya **6 dus** di gudang dan batas stok minimum **4 dus**. Pemilik ingin tahu berapa dus yang perlu dipesan untuk tujuh hari ke depan.
+
+| Riwayat penjualan sintetis | Penjualan per hari | Total per minggu |
 | --- | ---: | ---: |
-| Rata-rata empat minggu | 6,48 | 6,41 |
-| Regresi linear | 3,86 | 3,80 |
-| **XGBoost** | **3,70** | **3,56** |
-| Random Forest | 4,02 | 3,86 |
+| 9–15 November 2026 | 4 dus | 28 dus |
+| 16–22 November 2026 | 3 dus | 21 dus |
+| 23–29 November 2026 | 2 dus | 14 dus |
+| 30 November–6 Desember 2026 | 1 dus | 7 dus |
 
-XGBoost menghasilkan kesalahan terendah pada kedua horizon. Tim memilih regresi linear untuk MVP awal karena lebih sederhana dan selisih MAE hanya 0,16 dan 0,24 dus.
+1. **Kirim riwayat.** Backend mengirim 28 entri harian, stok tersedia, stok minimum, dan `horizonDays: 7` ke `POST /api/v1/predict/stock`. [Format request JSON](docs/api.md#contoh-prediksi-tujuh-hari)
+2. **Perkirakan permintaan.** FastAPI merangkum riwayat menjadi penjualan mingguan, membentuk fitur, lalu menjalankan Pooled Huber v1.0.0. Uji lokal dengan data di atas menghasilkan `predictedDemandDus: 17`.
+3. **Hitung saran pesanan.** Layanan menghitung `max(0, 17 + 4 - 6) = 15` dus. Statusnya `menipis` karena stok 6 dus masih di atas batas minimum, tetapi belum cukup untuk memenuhi prediksi dan menyisakan stok minimum.
 
-**Model yang disertakan saat ini** adalah Pooled Huber v1.0.0. [Metadata model](models/stock_forecast/metadata.json) mencatat MAE pada data holdout sebesar 5,23% untuk satu minggu dan 5,18% untuk dua minggu. Angka persentase ini tidak bisa langsung dibandingkan dengan MAE dalam dus di atas. Akurasi pada transaksi asli BYN belum terukur.
+Jika 15 dus dipesan dan penjualan sesuai perkiraan, stok akhir menjadi 4 dus.
+
+### Data dan prapemrosesan
+
+Tim Data Science menyiapkan simulasi delapan SKU dari data FMCG. Untuk riwayat harian, layanan memvalidasi tanggal dan kuantitas, mengisi hari tanpa entri dengan nol dus, lalu menjumlahkan penjualan dalam blok tujuh hari. Empat minggu riwayat menjadi dasar fitur rasio penjualan dan kalender. [Detail fitur dan horizon](models/stock_forecast/README.md)
+
+### Kenapa sekarang memakai Pooled Huber?
+
+- **Satu estimator untuk dua horizon.** Model memakai riwayat yang sama dan penanda horizon untuk memperkirakan permintaan minggu pertama dan minggu kedua secara langsung. Prediksi minggu kedua tidak bergantung pada hasil prediksi minggu pertama.
+- **Menyesuaikan skala tiap produk.** Model memprediksi kebutuhan sebagai rasio terhadap rata-rata penjualan empat minggu terakhir. Layanan mengalikan kembali rasio dengan rata-rata tersebut untuk memperoleh estimasi dalam dus.
+- **Mengurangi pengaruh lonjakan pada pelatihan.** Regresi Huber membatasi pengaruh kesalahan prediksi yang besar pada proses pelatihan, sehingga lonjakan penjualan sesekali tidak mendominasi model. [Dokumentasi HuberRegressor](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.HuberRegressor.html)
+
+Akurasinya dibandingkan dengan enam model lain di [tabel berikut](#perbandingan-model-prediksi-stok).
+
+### Perbandingan model prediksi stok
+
+Tim Data Science membandingkan tujuh model pada data dan metrik yang sama. MAE% adalah rata-rata kesalahan absolut dibagi rata-rata permintaan, jadi semakin kecil semakin baik. Data uji mencakup 14 Juli–29 Desember 2024 dan tidak dipakai untuk melatih model yang dinilai. Produk baru adalah 106 SKU di luar delapan SKU pelatihan, terdiri atas 22 SKU turunan dataset FMCG dan 84 SKU sintetis.
+
+| Model | Data uji, 1 minggu | Data uji, 2 minggu | Produk baru, 1 minggu | Produk baru, 2 minggu |
+| --- | ---: | ---: | ---: | ---: |
+| Rata-rata empat minggu (baseline) | 10,70% | 10,54% | 12,91% | 13,51% |
+| Regresi linear terpisah (MVP awal) | 6,33% | 6,05% | 8,86% | 10,45% |
+| Pooled OLS | 5,74% | 5,27% | 8,74% | 10,10% |
+| Pooled Ridge | **5,15%** | 5,69% | 8,67% | 10,24% |
+| Pooled Quantile | 5,16% | **5,18%** | 8,64% | 10,09% |
+| Pooled XGBoost | 5,63% | 5,86% | **8,59%** | **10,02%** |
+| **Pooled Huber (dipakai)** | 5,23% | **5,18%** | 8,65% | 10,07% |
+
+**Alasan memilih Pooled Huber.** Tidak ada model yang unggul di semua kolom, dan selisih model teratas kecil. Pooled Huber dipilih karena:
+
+- **Akurasinya merata.** Selisihnya paling besar 0,08 poin persentase dari nilai terbaik di setiap kolom.
+- **Biasnya kecil.** Pada produk baru, total prediksi dua minggu rata-rata lebih rendah 0,68 dus, dibanding 1,44 dus untuk XGBoost dan 0,98 dus untuk Quantile.
+- **Ringan dijalankan.** Berkasnya sekitar 3,5 KB dan hanya membutuhkan scikit-learn.
+
+[Laporan perbandingan lengkap](https://github.com/Capstone-HarmoniX/byn-ai-service/blob/train/fine-tune/train/results/MODEL_RECOMMENDATION.md) · [Eksperimen awal dengan Random Forest](https://github.com/Capstone-HarmoniX/byn-ai-service/blob/6a43548667f2dd2083ac04e618ebe03f3c7f2a1c/README.md#data-preprocessing-dan-evaluasi-model)
+
+### Penyetelan hyperparameter
+
+Tim mencoba 40 kombinasi `epsilon`, `alpha`, dan penskalaan fitur. Pemilihannya memakai validasi bergulir berdasarkan waktu, bukan data uji. Konfigurasi terpilih adalah `epsilon=1.15` dan `alpha=10.0` tanpa penskalaan. [Notebook pelatihan](https://github.com/Capstone-HarmoniX/byn-ai-service/blob/train/fine-tune/train/notebooks/Capstone_pooled_huber.ipynb)
+
+| Konfigurasi Huber | Validasi, 1 minggu | Validasi, 2 minggu | Data uji, 1 minggu | Data uji, 2 minggu |
+| --- | ---: | ---: | ---: | ---: |
+| Bawaan scikit-learn (`epsilon=1.35`, `alpha=0.0001`) | 5,52% | 5,24% | 5,42% | **5,13%** |
+| **Hasil penyetelan** | **5,42%** | **5,21%** | **5,23%** | 5,18% |
+
+Pengaruhnya kecil: kesalahan pada data uji turun 0,19 poin untuk satu minggu dan naik 0,05 poin untuk dua minggu. Tabel ini dihitung ulang pada 15 Desember 2026 dengan kode dan data tim.
+
+Semua angka berasal dari data simulasi. Akurasi pada transaksi asli BYN belum terukur. [Metadata model](models/stock_forecast/metadata.json)
+
+## Fitur AI generatif
+
+Chatbot memakai **Gemini API** dari Google untuk memahami pertanyaan dan memilih panduan. Angka stok, penjualan, dan bon disusun ulang oleh layanan dari data aplikasi, sehingga klaim angka dari LLM tidak langsung ditampilkan.
+
+| Urutan di VPS | Model | Peran |
+| ---: | --- | --- |
+| 1 | `gemini-3.5-flash-lite` | Model utama |
+| 2 | `gemini-3.1-flash-lite` | Cadangan saat model utama sibuk |
+| 3 | `nvidia/nemotron-3.5-super-vl:free` lewat OpenRouter | Cadangan saat Gemini tidak tersedia |
+
+Pada 15 Desember 2026, `gemini-3.5-flash-lite` diuji tanpa cadangan dengan 28 pertanyaan.
+
+| Jenis pertanyaan | Lulus |
+| --- | ---: |
+| Di luar konteks usaha | 9/10 |
+| Mirip istilah BYN, misalnya "Apa itu bon cabe?" | 11/12 |
+| Pertanyaan usaha | 6/6 |
+
+Kedua kegagalan adalah HTTP 503 saat server Gemini sibuk, bukan jawaban yang keliru. Median waktu respons LLM 1,7 detik. [Metode dan rincian](docs/uji-chatbot.md#uji-gemini-pada-15-desember-2026)
+
+## Evaluasi chatbot
 
 ### Keseimbangan data latih
 
@@ -115,7 +188,7 @@ Pada 15 Desember 2026, sepuluh pertanyaan di luar konteks usaha dikirim ke `nvid
 | Pertanyaan mirip yang dijawab dengan panduan keliru | 28/34 | **0/34** |
 | Pertanyaan panduan BYN yang tetap terjawab | 26/26 | 26/26 |
 
-Tabel ini diukur tanpa LLM. Penolakan oleh LLM untuk pertanyaan mirip belum diukur, dan LLM masih bisa keliru menganggap panduan tersebut cocok.
+Tabel ini diukur tanpa LLM. Dengan Gemini, 11 dari 12 pertanyaan mirip ditolak dan satu gagal karena server sibuk. [Hasil uji Gemini](#fitur-ai-generatif)
 
 Enam pertanyaan usaha diuji bersamaan untuk memastikan chatbot tidak menolak semuanya. Keenamnya dijawab dengan intent yang benar. [Rincian dan cara mengulang](docs/uji-chatbot.md#uji-cakupan-dan-few-shot-pada-15-desember-2026)
 
@@ -145,10 +218,10 @@ Few-shot belum menunjukkan peningkatan pada uji ini karena kedua konfigurasi sud
 | --- | --- |
 | D3 · Masalah UMKM | Prediksi membantu pemilik merencanakan pembelian. Asisten membantu memeriksa stok, penjualan, dan piutang serta memahami prosedur BYN. |
 | D4 · Model sesuai data | Tim Data Science menyiapkan model dari simulasi delapan SKU. Layanan AI memuat artefak, membentuk fitur sesuai metadata, dan menguji prediksi terhadap hasil acuan. [Paket model](models/stock_forecast/README.md) |
-| D5 · Prapemrosesan | [Fitur mingguan](#prediksi-stok) untuk prediksi dan [pemotongan dokumen serta embedding](docs/operasional.md#rag-untuk-dokumen-panduan) untuk pencarian panduan. |
+| D5 · Prapemrosesan | [Fitur mingguan](#data-dan-prapemrosesan) untuk prediksi dan [pemotongan dokumen serta embedding](docs/operasional.md#rag-untuk-dokumen-panduan) untuk pencarian panduan. |
 | D6 · Sumber | [Data, model, API, dan pustaka](#sumber-data-dan-teknologi) yang digunakan dalam eksperimen dan layanan. |
-| D7 · Fitur generatif | [Klien Gemini](app/gemini.py) dan [pemilihan provider](app/llm.py) tersedia. [Uji dengan provider langsung](docs/uji-chatbot.md) mencatat OpenRouter. Uji langsung dengan Gemini belum terdokumentasi. |
-| D8 · Perbandingan | [Eksperimen model prediksi](#prediksi-stok) dan [perbandingan konfigurasi pencarian](#pencarian-panduan) mencantumkan metrik serta alasan pemilihan. |
+| D7 · Fitur generatif | Chatbot memakai Gemini API di VPS. [Susunan model dan hasil uji](#fitur-ai-generatif), [klien Gemini](app/gemini.py), dan [pemilihan provider](app/llm.py). |
+| D8 · Perbandingan | [Perbandingan tujuh model prediksi](#perbandingan-model-prediksi-stok), [penyetelan hyperparameter](#penyetelan-hyperparameter), dan [perbandingan konfigurasi pencarian](#pencarian-panduan) mencantumkan metrik serta alasan pemilihan. |
 | D9 · REST API | [Kontrak integrasi Next.js dan FastAPI](docs/integrasi-ml-ai.md) mencakup endpoint, autentikasi, dan penanganan error. Uji dari backend yang sudah di-deploy masih perlu dibuktikan. |
 
 </details>
