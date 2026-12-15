@@ -23,6 +23,7 @@ from .chat_models import (
 )
 from .contracts import ContractError
 from .rag.chunking import RagDocument
+from .rag.reranker import covers_question
 from .rag.vectorstore import RagIndex
 
 logger = logging.getLogger(__name__)
@@ -287,8 +288,10 @@ def ask_llm(
         or reply.answerType in {"no_data", "out_of_scope"}
     )
     if refused:
-        # The model declined, or cited an id that was not retrieved. The passage
-        # already passed the score threshold, so answer from that text.
+        if not covers_question(payload.question, documents):
+            return reply, None
+        # The model declined, or cited an id that was not retrieved. Free models
+        # sometimes refuse valid questions, so answer from a passage that matches.
         return _document_reply(payload.question, reply, cited or documents[0]), (
             cited or documents[0]
         )

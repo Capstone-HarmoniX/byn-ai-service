@@ -79,8 +79,14 @@ Enam kasus negatif terdiri dari tiga pertanyaan angka aktual dan tiga pertanyaan
 
 Setiap konfigurasi dijalankan satu kali. Selisih waktu bisa berasal dari beban provider gratis, jadi bukan bukti bahwa few-shot lebih cepat. Uji ini menilai jawaban akhir setelah pemeriksaan fakta oleh layanan, bukan teks mentah dari LLM.
 
-Ulangi uji dengan provider yang dikonfigurasi di `.env`. Perintah ini memakai 16 pertanyaan dari kuota LLM.
+Ulangi uji dengan provider yang dikonfigurasi di `.env`. Perintah ini memakai 28 pertanyaan dari kuota LLM: 16 soal di atas dan 12 pertanyaan yang mirip istilah BYN.
 
 ```powershell
 uv run --env-file .env python evaluate_chat.py --live
 ```
+
+### Pertanyaan yang mirip istilah BYN
+
+`LOOKALIKE_QUESTIONS` di [skrip evaluasi](../evaluate_chat.py) berisi 34 pertanyaan seperti "Apa itu bon cabe?" dan "Cara membatalkan pesanan Gojek". Pencarian embedding menemukan panduan untuk 28 di antaranya. [Aturan kecocokan](../app/rag/reranker.py) menolak seluruhnya dan tetap meloloskan 26 pertanyaan panduan acuan. CI gagal jika salah satu hasil ini berubah.
+
+Aturan mencocokkan kata, jadi pertanyaan sah dengan kata yang tidak ada di panduan, misalnya "grafik" atau "laris", tidak dikutip jika LLM menolaknya. Jika LLM menerimanya, jawabannya tetap tampil.

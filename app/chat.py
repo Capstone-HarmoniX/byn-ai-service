@@ -21,6 +21,7 @@ from .llm import (
     topic_intent,
 )
 from .rag.chunking import RagDocument
+from .rag.reranker import covers_question
 
 logger = logging.getLogger(__name__)
 router = APIRouter(
@@ -79,6 +80,9 @@ def chat(payload: ChatRequest, request: Request) -> ApiResponse[ChatResponse]:
 def answer_chat(payload: ChatRequest, request: Request) -> ApiResponse[ChatResponse]:
     rag = getattr(request.app.state, "rag", None)
     found = matching_documents(payload.question, rag) if read_llm_chain() else []
+    # The LLM sees every passage. Without its approval, only quote one that
+    # covers the subject of the question.
+    guides = found if found and covers_question(payload.question, found) else []
     document = None
     mode = "llm"
     try:
@@ -88,9 +92,9 @@ def answer_chat(payload: ChatRequest, request: Request) -> ApiResponse[ChatRespo
         # configuration must stay visible as an error.
         reply = None
         if error.body.responseCode in {"14", "15"} and read_llm_chain():
-            if found:
+            if guides:
                 mode = "guide_fallback"
-                document = found[0]
+                document = guides[0]
                 reply = reply_from_document(payload.question, document)
                 logger.warning(
                     "LLM unavailable (code %s); answered from document",
@@ -134,17 +138,17 @@ def answer_chat(payload: ChatRequest, request: Request) -> ApiResponse[ChatRespo
         intent = "lainnya"
         answer_type = "out_of_scope"
         answer = OUT_OF_SCOPE
-    elif found and answer_type == "data" and not relevant_context[intent]:
+    elif guides and answer_type == "data" and not relevant_context[intent]:
         mode = "guide"
-        answer = cite(found[0].text, found[0].source)
+        answer = cite(guides[0].text, guides[0].source)
     elif answer_type == "no_data" or not relevant_context[intent]:
         answer_type = "no_data"
         answer = NO_DATA
     elif mode == "llm":
         verified = verified_answer(payload, reply)
         if should_search_documents(payload.question) and verified != answer:
-            if found:
-                answer = cite(found[0].text, found[0].source)
+            if guides:
+                answer = cite(guides[0].text, guides[0].source)
                 mode = "guide"
             else:
                 answer_type, answer = "no_data", NO_DATA

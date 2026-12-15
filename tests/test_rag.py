@@ -263,9 +263,84 @@ class RagChatTests(unittest.TestCase):
                 self.assertIn("Sumber: panduan-simulasi.md", data["answer"])
                 self.assertNotIn(reply["answer"], data["answer"])
 
+    def test_refusal_stands_when_the_passage_misses_the_subject(self):
+        passages = [RagDocument("bon.md", "Bon tertua adalah bon belum lunas.")]
+        question = "Apa itu bon cabe?"
+        for intent, answer_type in (
+            ("lainnya", "out_of_scope"),
+            ("pembayaran", "no_data"),
+        ):
+            reply = {
+                "intent": intent,
+                "answerType": answer_type,
+                "answer": "Tidak bisa.",
+                "referenceId": None,
+            }
+            with (
+                self.subTest(answer_type=answer_type),
+                patch.object(RagIndex, "search", return_value=passages),
+                patch("app.gemini.generate_reply", return_value=json.dumps(reply)),
+            ):
+                response = self.post_chat(question)
+            self.assertEqual(response.status_code, 200, response.text)
+            data = response.json()["data"]
+            self.assertEqual(data["answerType"], answer_type)
+            self.assertNotIn("Sumber:", data["answer"])
+
+    def test_uncited_claim_is_replaced_only_by_a_passage_on_the_subject(self):
+        passages = [RagDocument("bon.md", "Bon tertua adalah bon belum lunas.")]
+        bills = [
+            {
+                "customerRef": "TOKO-001",
+                "totalBonRp": 300000,
+                "oldestBonDate": "2026-11-16",
+            }
+        ]
+        reply = {
+            "intent": "pembayaran",
+            "answerType": "data",
+            "answer": "Klaim tanpa rujukan.",
+            "referenceId": None,
+        }
+        for question, expected in (
+            ("Apa itu bon tertua?", "data"),
+            ("Apa itu bon cabe?", "no_data"),
+        ):
+            for context in (PAYLOAD["context"], {"receivables": bills}):
+                with (
+                    self.subTest(question=question, context=list(context)),
+                    patch.object(RagIndex, "search", return_value=passages),
+                    patch("app.gemini.generate_reply", return_value=json.dumps(reply)),
+                ):
+                    response = self.client.post(
+                        "/api/v1/chat",
+                        json={**PAYLOAD, "question": question, "context": context},
+                        headers={"X-API-Key": "chat-test-key"},
+                    )
+                self.assertEqual(response.status_code, 200, response.text)
+                data = response.json()["data"]
+                self.assertEqual(data["answerType"], expected)
+                self.assertNotIn(reply["answer"], data["answer"])
+                self.assertEqual("Sumber: bon.md" in data["answer"], expected == "data")
+
+    def test_outage_does_not_quote_a_passage_that_misses_the_subject(self):
+        passages = [RagDocument("bon.md", "Bon tertua adalah bon belum lunas.")]
+        with (
+            patch.object(RagIndex, "search", return_value=passages),
+            patch(
+                "app.gemini.generate_reply",
+                side_effect=ContractError(429, "15", "Kuota LLM habis."),
+            ),
+        ):
+            response = self.post_chat("Apa itu bon cabe?")
+        self.assertEqual(response.status_code, 429, response.text)
+
     def test_refused_guide_uses_cited_passage_and_infers_intent(self):
         passages = [
-            RagDocument("penjualan.md", "Periode ringkasan menunjukkan tanggal awal."),
+            RagDocument(
+                "penjualan.md",
+                "Periode ringkasan penjualan dan pesanan menunjukkan tanggal awal.",
+            ),
             RagDocument("bon.md", "Tempo pembayaran bon adalah 2 minggu."),
         ]
         cases = (
@@ -349,7 +424,7 @@ class RagChatTests(unittest.TestCase):
             patch.object(
                 RagIndex,
                 "search",
-                return_value=[RagDocument("stok.md", "Ambang stok.")],
+                return_value=[RagDocument("stok.md", "Ambang stok minimum.")],
             ) as search,
             patch(
                 "app.gemini.generate_reply",
