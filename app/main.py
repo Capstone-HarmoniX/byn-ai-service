@@ -12,6 +12,7 @@ from .chat import router as chat_router
 from .contracts import ApiResponse, ContractError, check_service_key
 from .dashboard import router as dashboard_router
 from .forecast_model import load_forecast_model
+from .intent_model import load_intent_model
 from .llm import read_llm_chain
 from .predict import router as predict_router
 from .rag.embeddings import LocalEmbedder
@@ -37,6 +38,7 @@ async def lifespan(service: FastAPI):
     service.state.forecast = load_forecast_model(
         verify=service.state.mode != "development"
     )
+    service.state.intent = load_intent_model()
     index = open_rag_index()
     service.state.rag = index
     try:
