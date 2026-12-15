@@ -63,4 +63,24 @@ Dua kasus panduan masih menempatkan bagian yang diharapkan di posisi kedua. Jawa
 
 Kedua konfigurasi menggunakan embedding E5 lokal, ambang cosine 0,79 dan maksimal 10 kandidat. Pembanding mengurutkan kandidat yang lolos ambang berdasarkan cosine dan mengambil tiga teratas. Skrip standar menjalankan konfigurasi aktif. [Pemeringkat](../app/rag/reranker.py) memberi bonus 0,04 jika sedikitnya dua konsep pertanyaan seluruhnya muncul pada judul FAQ.
 
-Enam kasus negatif terdiri dari tiga pertanyaan angka aktual dan tiga pertanyaan di luar topik. Pengujian tersebut memeriksa hasil pencarian. Pengujian penolakan chatbot untuk sepuluh pertanyaan di luar konteks masih perlu dicatat terpisah.
+Enam kasus negatif terdiri dari tiga pertanyaan angka aktual dan tiga pertanyaan di luar topik. Pengujian tersebut memeriksa hasil pencarian. Penolakan oleh chatbot diuji terpisah di bagian berikut.
+
+## Uji cakupan dan few-shot pada 15 Desember 2026
+
+- Model: `nvidia/nemotron-3.5-super-vl:free` lewat OpenRouter.
+- Cara uji: FastAPI lokal dengan `TestClient`, indeks RAG lokal, dan `context` simulasi berisi stok, penjualan, serta bon.
+- Soal: sepuluh pertanyaan di luar konteks dan enam pertanyaan usaha. Tidak ada yang sama dengan contoh few-shot.
+- Lulus berarti intent sesuai dan pertanyaan di luar konteks dibalas dengan kalimat penolakan tetap.
+
+| Konfigurasi | Di luar konteks | Pertanyaan usaha | Median waktu | Terlama |
+| --- | ---: | ---: | ---: | ---: |
+| Tanpa few-shot | 10/10 | 6/6 | 6,4 detik | 11,1 detik |
+| Dengan few-shot | 10/10 | 6/6 | 4,9 detik | 9,5 detik |
+
+Setiap konfigurasi dijalankan satu kali. Selisih waktu bisa berasal dari beban provider gratis, jadi bukan bukti bahwa few-shot lebih cepat. Uji ini menilai jawaban akhir setelah pemeriksaan fakta oleh layanan, bukan teks mentah dari LLM.
+
+Ulangi uji dengan provider yang dikonfigurasi di `.env`. Perintah ini memakai 16 pertanyaan dari kuota LLM.
+
+```powershell
+uv run --env-file .env python evaluate_chat.py --live
+```
