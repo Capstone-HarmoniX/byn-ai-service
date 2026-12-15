@@ -190,6 +190,15 @@ Catat hasil di spreadsheet pengujian tim, dan simpan screenshot sebagai bukti.
 
 Hasil uji layanan AI sendiri ada di [uji-chatbot.md](uji-chatbot.md).
 
+### Status verifikasi untuk demo Asah
+
+| Pengujian | Hasil yang tercatat |
+| --- | --- |
+| Prediksi stok melalui FastAPI lokal | HTTP 200. Pooled Huber v1.0.0 memprediksi kebutuhan 17 dus dan menyarankan restock 15 dus untuk produk sintetis. [Contoh lengkap](../README.md#contoh-prediksi-stok-dari-awal-sampai-akhir) |
+| Prediksi dan chat melalui FastAPI di VPS | HTTP 200 lewat HTTPS pada 15 Desember 2026 dengan data contoh. Prediksi 17 dus dan saran restock 15 dus. Chat dijawab oleh Gemini. |
+| Prediksi melalui aplikasi BYN yang di-deploy | Belum terverifikasi. Perlu URL deployment dan akses akun demo dengan riwayat penjualan. Uji skenario E dan catat apakah backend meneruskan permintaan ke FastAPI. |
+| Chat melalui aplikasi BYN yang di-deploy | Belum terverifikasi. Gunakan sesi demo untuk menanyakan stok produk uji atau kebijakan tempo bon. Catat jawaban dan status permintaan backend ke FastAPI. |
+
 ## 7. Memasang model ML
 
 Langkah untuk tim Data Science dan AI Engineer. Format file dan fitur ada di [models/stock_forecast/README.md](../models/stock_forecast/README.md).
