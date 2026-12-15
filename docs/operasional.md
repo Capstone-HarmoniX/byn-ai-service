@@ -166,6 +166,37 @@ docker run --rm -p 127.0.0.1:8000:8000 --env-file .env -e APP_ENV=demo -e ENABLE
 6. Periksa asal model DS dan hasil tes golden sebelum memperbarui `MODEL_HASH` dan `METADATA_HASH` di [forecast_model.py](../app/forecast_model.py). Hitung SHA-256 atas file model asli dan metadata dengan akhir baris LF. Pertahankan file model hanya-baca. Perbarui digest base image Docker saat mengadopsi patch baru.
 7. Pasang TLS, batas body, kuota per pengguna dan batas biaya LLM di gateway atau backend. `API_RPM=60` memberi kuota per IP per worker dengan isi ulang bertahap. `API_CONCURRENCY=16` membatasi request aktif per worker. IP backend bersama juga berbagi kuota. Hanya percayai proxy yang dikelola. Sesuaikan batas melalui uji beban dan pantau 429 serta 5xx. `/health` tetap tersedia untuk probe dan tidak menguji kredensial maupun kuota provider.
 
+### VPS dengan Docker
+
+Image Docker berjalan sebagai `production` jika `APP_ENV` kosong. Pada mode ini layanan memeriksa konfigurasi saat start dan langsung berhenti jika ada yang kurang, sehingga semua endpoint, termasuk prediksi, tidak bisa dipanggil. Isi `.env` di VPS minimal seperti ini:
+
+```env
+APP_ENV=production
+# Isi true hanya jika tim butuh Swagger (/docs) di VPS
+ENABLE_DOCS=
+AI_SERVICE_API_KEY=<hasil openssl rand -hex 32>
+LLM_PROVIDER=openai-compatible
+LLM_BASE_URL=https://openrouter.ai/api/v1
+LLM_MODEL=<model OpenRouter>
+LLM_API_KEY=<key OpenRouter>
+SUPABASE_URL=https://<project-ref>.supabase.co
+SUPABASE_PUBLISHABLE_KEY=<publishable key>
+ALLOWED_UPSTREAM_HOSTS=openrouter.ai,<project-ref>.supabase.co
+DASHBOARD_USER_IDS=<uuid user owner>
+```
+
+Layanan AI tidak membaca database. Jangan salin `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`, atau `DATABASE_URL` dari env Next.js.
+
+```bash
+docker build -t byn-ai-service .
+docker rm -f byn-ai
+docker run -d --name byn-ai --restart unless-stopped -p 127.0.0.1:8000:8000 --env-file .env byn-ai-service
+docker logs --tail 20 byn-ai
+curl -H "X-API-Key: <key>" http://127.0.0.1:8000/api/v1/health
+```
+
+`-p 127.0.0.1:8000:8000` hanya menerima koneksi dari VPS itu sendiri. Gunakan reverse proxy dengan TLS, atau `-p 8000:8000` jika backend memanggil langsung dari luar VPS.
+
 ### Render
 
 Untuk demo Asah, gunakan data sintetis dan key khusus demo. Pada layanan yang sudah ada, cek `APP_ENV=demo`, `ENABLE_DOCS=true`, dan health check `/health` di Render, lalu deploy ulang dan buka `/docs`.
@@ -188,6 +219,8 @@ Paket gratis Render tidur saat tidak dipakai, sehingga request pertama bisa lamb
 
 | Gejala | Penyebab umum | Solusi |
 | --- | --- | --- |
+| Container berhenti saat start, semua endpoint tidak bisa dipanggil | Di mode production, `AI_SERVICE_API_KEY` kurang dari 32 karakter atau host upstream belum ada di `ALLOWED_UPSTREAM_HOSTS` | Jalankan `docker logs byn-ai`. Pesan error menyebut key atau hostname yang perlu ditambahkan. Lihat [VPS dengan Docker](#vps-dengan-docker). |
+| `/docs` membalas 404 | Mode production mematikan Swagger | Isi `ENABLE_DOCS=true` atau gunakan `APP_ENV=demo`. |
 | Chat membalas 503 kode `14` | LLM belum dikonfigurasi, key salah, atau provider timeout | Cek `llmConfigured`, konfigurasi provider, dan error percobaan provider di log. |
 | Chat membalas 429 kode `15` | Kuota model gratis habis | Tunggu, ganti model, atau aktifkan `CHAT_FALLBACK=true`. |
 | Chat lambat lebih dari 20 detik | Model gratis sibuk | Coba model lain. Batas backend 30 detik. |
