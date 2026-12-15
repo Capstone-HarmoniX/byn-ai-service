@@ -2,8 +2,9 @@
 
 | File | Isi |
 | --- | --- |
-| `data/train.csv` | 279 pertanyaan untuk melatih dan memilih model |
-| `data/test.csv` | 80 pertanyaan untuk skor akhir, 20 per kelas |
+| `data/train.csv` | 337 pertanyaan untuk melatih dan memilih model |
+| `data/test.csv` | 80 pertanyaan uji, 20 per kelas |
+| `data/test_audit.csv` | 45 pertanyaan yang ditulis setelah versi 1.0.0 untuk menguji versi 1.1.0 |
 | `data/test_mirip.csv` | 24 pertanyaan di luar usaha yang memakai istilah mirip BYN |
 | `train.py` | Pelatihan, perbandingan, dan pengukuran |
 | [`models/intent/`](../../models/intent) | Model jadi dan seluruh skornya |
@@ -25,24 +26,33 @@ Setelah itu, periksa skornya, lalu salin hash `model.joblib` yang tercetak ke `M
 
 ## Data
 
-Semua pertanyaan ditulis dengan bantuan AI dan perlu diperiksa tim. Enam kalimat latih dibuang karena terlalu mirip dengan data uji. Data uji dibuat lebih dulu dan tidak dipakai untuk memilih model. Pertanyaan `lainnya` pada data uji berasal dari [evaluasi chatbot](../../evaluate_chat.py).
+Semua pertanyaan ditulis dengan bantuan AI dan perlu diperiksa tim. Delapan kalimat latih dibuang karena terlalu mirip dengan data uji. Data uji tidak dipakai untuk melatih atau memilih model. Pertanyaan `lainnya` pada data uji berasal dari [evaluasi chatbot](../../evaluate_chat.py).
 
 Kumpulkan pertanyaan asli pemilik toko untuk mengukur skor yang sebenarnya. Simpan sebagai CSV dengan kolom `intent,text` yang sama.
 
-## Kesalahan pada data uji
+## Riwayat
 
-Sembilan dari 80 pertanyaan salah kelas.
+| Versi | Data latih | F1 `test.csv` | F1 `test_audit.csv` |
+| --- | ---: | ---: | ---: |
+| 1.0.0 | 279 | 0,886 | Tidak diukur |
+| 1.1.0 | 337 | 0,937 | **0,913** |
+
+Audit versi 1.0.0 menemukan pertanyaan umum berawalan "siapa" dikenali sebagai pembayaran dan "top 10 barang" sebagai stok. Versi 1.1.0 menambah contoh untuk pola tersebut. `test_audit.csv` ditulis setelah temuan itu, tetapi sebelum pelatihan ulang.
+
+## Kesalahan versi 1.1.0
+
+Sembilan dari 125 pertanyaan pada `test.csv` dan `test_audit.csv` salah kelas.
 
 | Pertanyaan | Seharusnya | Ditebak | Keyakinan |
 | --- | --- | --- | ---: |
-| top 5 produk dong | penjualan | stok | 0,73 |
-| Apa itu bon cabe? | lainnya | pembayaran | 0,78 |
-| Berapa lama tempo kehamilan? | lainnya | pembayaran | 0,62 |
-| Siapa yang menang Piala Dunia 2022? | lainnya | pembayaran | 0,59 |
-| Barang yang jarang keluar apa aja | penjualan | stok | 0,56 |
-| Apa itu piutang negara? | lainnya | pembayaran | 0,55 |
+| Apa itu bon cabe? | lainnya | pembayaran | 0,85 |
+| siapa yang nemuin telepon | lainnya | pembayaran | 0,68 |
+| Berapa lama tempo kehamilan? | lainnya | pembayaran | 0,65 |
+| Apa itu piutang negara? | lainnya | pembayaran | 0,61 |
 | air mineral sama teh gelas larisan mana | penjualan | stok | 0,53 |
-| Produk mana yang kurang diminati? | penjualan | stok | 0,50 |
-| hasil dagang seminggu terakhir | penjualan | stok | 0,36 |
+| minuman buat diet apa | lainnya | stok | 0,50 |
+| kemarin ada berapa dus yang kebeli | penjualan | stok | 0,47 |
+| yang nyicil tinggal siapa | pembayaran | lainnya | 0,43 |
+| hasil dagang seminggu terakhir | penjualan | stok | 0,30 |
 
-Dua kesalahan teratas melewati batas 0,70. "Apa itu bon cabe?" tetap tidak sampai ke model ini di chatbot karena pertanyaan "apa itu" ditangani pencarian panduan.
+Hanya "Apa itu bon cabe?" yang melewati batas 0,70. Pertanyaan itu tidak sampai ke model ini di chatbot karena pertanyaan "apa itu" ditangani pencarian panduan.

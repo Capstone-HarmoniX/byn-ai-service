@@ -39,14 +39,14 @@ class IntentModelTests(unittest.TestCase):
         model = load_intent_model()
         for question in (
             "Buatkan puisi tentang hujan.",
-            "Berapa lama tempo kehamilan?",
+            "siapa yang menang pemilu",
         ):
             with self.subTest(question=question):
                 self.assertIsNone(model.business_topic(question))
 
     def test_test_questions_are_not_in_the_training_data(self):
         train = {text.casefold() for text, _ in read_questions("train.csv")}
-        for name in ("test.csv", "test_mirip.csv"):
+        for name in ("test.csv", "test_mirip.csv", "test_audit.csv"):
             held_out = {text.casefold() for text, _ in read_questions(name)}
             self.assertFalse(train & held_out)
 

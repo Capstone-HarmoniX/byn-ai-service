@@ -4,8 +4,9 @@ Run from the repository root:
 
     uv run python -m training.intent.train
 
-Models are compared with cross-validation on train.csv only. The test files are
-read once, after the winner is chosen, so their scores did not steer the choice.
+Models are compared with cross-validation on train.csv only. The test files never
+choose a model. Version 1.1.0 added training questions after an audit of 1.0.0, so
+test_audit.csv, written before that retraining, is the stricter score.
 """
 
 import csv
@@ -114,6 +115,13 @@ def confidence_threshold(model, texts, truth) -> float:
     raise ValueError("No threshold reaches the target precision")
 
 
+def acted_on(predicted, confidence, truth, threshold) -> dict[str, int]:
+    """How often the chatbot would answer from data, and how often correctly."""
+    acted = (predicted != "lainnya") & (confidence >= threshold)
+    correct = predicted == np.array(truth)
+    return {"actedOn": int(acted.sum()), "actedOnCorrect": int(correct[acted].sum())}
+
+
 def main() -> None:
     texts, truth = read_questions("train.csv")
     folds = RepeatedStratifiedKFold(n_splits=5, n_repeats=3, random_state=SEED)
@@ -149,12 +157,14 @@ def main() -> None:
         )
     predicted = model.predict(test_texts)
     confidence = model.predict_proba(test_texts).max(axis=1)
-    acted = (predicted != "lainnya") & (confidence >= threshold)
+    audit_texts, audit_truth = read_questions("test_audit.csv")
+    audit_labels = model.predict(audit_texts)
+    audit_confidence = model.predict_proba(audit_texts).max(axis=1)
     lookalike_scores = model.predict_proba(lookalikes)
     lookalike_labels = model.classes_[lookalike_scores.argmax(axis=1)]
     metadata = {
         "modelName": "question_intent",
-        "modelVersion": "1.0.0",
+        "modelVersion": "1.1.0",
         "algorithm": winner,
         "parameters": best.best_params_,
         "labels": LABELS,
@@ -173,8 +183,12 @@ def main() -> None:
             "confusionMatrix": confusion_matrix(
                 test_truth, predicted, labels=LABELS
             ).tolist(),
-            "actedOn": int(acted.sum()),
-            "actedOnCorrect": int((predicted == np.array(test_truth))[acted].sum()),
+            **acted_on(predicted, confidence, test_truth, threshold),
+        },
+        "audit": {
+            "total": len(audit_texts),
+            "macroF1": macro_f1(audit_truth, audit_labels),
+            **acted_on(audit_labels, audit_confidence, audit_truth, threshold),
         },
         "lookalikes": {
             "total": len(lookalikes),
@@ -194,7 +208,11 @@ def main() -> None:
 
     print(text)
     for question, label, guess, score in zip(
-        test_texts, test_truth, predicted, confidence, strict=True
+        [*test_texts, *audit_texts],
+        [*test_truth, *audit_truth],
+        [*predicted, *audit_labels],
+        [*confidence, *audit_confidence],
+        strict=True,
     ):
         if label != guess:
             print(

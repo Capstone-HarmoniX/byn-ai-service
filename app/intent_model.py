@@ -19,7 +19,7 @@ from .chat_models import Intent
 logger = logging.getLogger(__name__)
 MODEL_DIR = Path(__file__).resolve().parent.parent / "models" / "intent"
 # joblib files are pickles. Update this pin only after retraining and reviewing.
-MODEL_HASH = "babfa4d4230bc8b33e122a46c974fc74eff2bbca652a622c4b8d8c8b53e6e55a"
+MODEL_HASH = "7a434863607be2e39bc0093fb04192a46aa401c0e949da658e6039b1a66bf239"
 
 
 @dataclass(frozen=True)
