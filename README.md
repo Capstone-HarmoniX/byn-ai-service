@@ -96,7 +96,7 @@ Tim Data Science membandingkan tujuh model pada data dan metrik yang sama. MAE% 
 - **Biasnya kecil.** Pada produk baru, total prediksi dua minggu rata-rata lebih rendah 0,68 dus, dibanding 1,44 dus untuk XGBoost dan 0,98 dus untuk Quantile.
 - **Ringan dijalankan.** Berkasnya sekitar 3,5 KB dan hanya membutuhkan scikit-learn.
 
-[Laporan perbandingan lengkap](https://github.com/Capstone-HarmoniX/byn-ai-service/blob/train/fine-tune/train/results/MODEL_RECOMMENDATION.md) · [Eksperimen awal dengan Random Forest](https://github.com/Capstone-HarmoniX/byn-ai-service/blob/6a43548667f2dd2083ac04e618ebe03f3c7f2a1c/README.md#data-preprocessing-dan-evaluasi-model)
+[Laporan perbandingan lengkap](docs/model-recommendation.md) · [Eksperimen awal dengan Random Forest](https://github.com/Capstone-HarmoniX/byn-ai-service/blob/6a43548667f2dd2083ac04e618ebe03f3c7f2a1c/README.md#data-preprocessing-dan-evaluasi-model)
 
 ### Penyetelan hyperparameter
 
