@@ -20,8 +20,8 @@ jobs:
           version: "0.13.1"
           python-version: "3.11"
       - run: uv sync --locked
-      - run: uv run --locked ruff check app tests evaluate_chat.py
-      - run: uv run --locked ruff format --check app tests evaluate_chat.py
+      - run: uv run --locked ruff check app tests training evaluate_chat.py
+      - run: uv run --locked ruff format --check app tests training evaluate_chat.py
       - name: Download local embedding model
         run: uv run --locked python -c "from app.rag.embeddings import LocalEmbedder; LocalEmbedder().load()"
       - run: uv run --locked coverage run -m unittest discover -s tests -v

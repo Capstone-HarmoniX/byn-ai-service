@@ -280,6 +280,22 @@ class ChatFallbackTests(unittest.TestCase):
             data["answer"], "Maaf, data tersebut tidak tersedia di aplikasi."
         )
 
+    def test_intent_model_answers_wording_without_a_keyword(self):
+        cases = [
+            ("Barang apa yang paling laku?", "penjualan", "total 88 dus"),
+            ("yg kosong apa aja min", "stok", "Produk B"),
+        ]
+        for question, intent, expected in cases:
+            with self.subTest(question=question):
+                data = self.answer(question)
+                self.assertEqual((data["intent"], data["answerType"]), (intent, "data"))
+                self.assertIn(expected, data["answer"])
+
+    def test_without_intent_model_unknown_wording_keeps_the_llm_error(self):
+        with patch.object(app.state, "intent", None), llm_down():
+            response = self.ask("Barang apa yang paling laku?")
+        self.assertEqual(response.status_code, 503)
+
     def test_unrelated_question_keeps_the_llm_error(self):
         with llm_down():
             response = self.ask("Ceritakan sejarah sepak bola.")

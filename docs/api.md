@@ -89,7 +89,7 @@ Layanan memvalidasi struktur respons LLM dan menyusun jawaban dari fakta yang te
 Jika rantai LLM yang terkonfigurasi berakhir dengan kode `14` atau `15`, layanan mencoba jalur berikut.
 
 1. Jika ada hasil RAG yang lolos ambang, kutip potongan teratas dan cantumkan `Sumber: ...`. Jalur ini aktif tanpa `CHAT_FALLBACK`.
-2. Jika `CHAT_FALLBACK=true` dan pertanyaan data aktual cocok dengan topik stok, penjualan, atau bon, susun jawaban dari `context`. Jika topik cocok tetapi datanya kosong, kembalikan `no_data`.
+2. Jika `CHAT_FALLBACK=true` dan pertanyaan data aktual cocok dengan topik stok, penjualan, atau bon, susun jawaban dari `context`. Jika tidak ada kata kunci yang cocok, [model klasifikasi pertanyaan](../README.md#model-klasifikasi-pertanyaan) menentukan topiknya saat keyakinannya mencapai batas. Jika topik cocok tetapi datanya kosong, kembalikan `no_data`.
 3. Jika pertanyaan panduan tidak memperoleh rujukan atau kedua jalur tidak dapat menjawab, layanan meneruskan error dari rantai LLM. Konfigurasi LLM yang kosong menghasilkan HTTP 503 kode `14`.
 
 ## Prediksi kebutuhan stok

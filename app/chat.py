@@ -102,7 +102,9 @@ def answer_chat(payload: ChatRequest, request: Request) -> ApiResponse[ChatRespo
                 )
             elif fallback_enabled() and not should_search_documents(payload.question):
                 mode = "context_fallback"
-                reply = fallback_reply(payload)
+                reply = fallback_reply(
+                    payload, getattr(request.app.state, "intent", None)
+                )
                 if reply is not None:
                     logger.warning(
                         "LLM unavailable (code %s); answered from context",

@@ -9,6 +9,7 @@ import re
 from datetime import date
 
 from .chat_models import MAX_ANSWER_LENGTH, ChatReply, ChatRequest, Intent, StockItem
+from .intent_model import IntentModel
 
 MAX_ITEMS = 10
 NOTE = "\n\nCatatan: dijawab langsung dari data aplikasi karena layanan AI sedang tidak tersedia."
@@ -281,10 +282,15 @@ def condition_reply(payload: ChatRequest) -> ChatReply | None:
     return ChatReply(intent=intent, answerType="data", answer=bounded(" ".join(parts)))
 
 
-def fallback_reply(payload: ChatRequest) -> ChatReply | None:
+def fallback_reply(
+    payload: ChatRequest, classifier: IntentModel | None = None
+) -> ChatReply | None:
     matched: list[Intent] = [
         intent for intent, pattern in TOPICS.items() if pattern.search(payload.question)
     ]
+    if not matched and classifier:
+        topic = classifier.business_topic(payload.question)
+        matched = [topic] if topic else []
     if not matched:
         return None
     parts = [

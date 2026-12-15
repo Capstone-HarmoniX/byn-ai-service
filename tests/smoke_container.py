@@ -39,6 +39,9 @@ def check():
     details = json.loads(body)["data"]
     assert details["modelLoaded"] and details["ragLoaded"]
     assert details["embeddingProvider"] == "local"
+    from app.intent_model import load_intent_model
+
+    assert load_intent_model()
     print(mode, "OK", details)
 
 

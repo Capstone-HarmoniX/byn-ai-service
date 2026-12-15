@@ -1,0 +1,132 @@
+{
+  "modelName": "question_intent",
+  "modelVersion": "1.1.0",
+  "algorithm": "Logistic Regression",
+  "parameters": {
+    "model__C": 10.0
+  },
+  "labels": [
+    "stok",
+    "penjualan",
+    "pembayaran",
+    "lainnya"
+  ],
+  "confidenceThreshold": 0.7,
+  "sklearnVersion": "1.9.1",
+  "trainedAt": "2026-12-15",
+  "trainingData": "Pertanyaan buatan tim, belum dari pengguna BYN",
+  "trainingCounts": {
+    "stok": 77,
+    "penjualan": 82,
+    "pembayaran": 76,
+    "lainnya": 102
+  },
+  "testCounts": {
+    "stok": 20,
+    "penjualan": 20,
+    "pembayaran": 20,
+    "lainnya": 20
+  },
+  "comparison": {
+    "Aturan kata kunci": {
+      "cvMacroF1": 0.7226,
+      "testMacroF1": 0.5212
+    },
+    "Naive Bayes": {
+      "cvMacroF1": 0.7974,
+      "cvStd": 0.0444,
+      "testMacroF1": 0.9085
+    },
+    "Linear SVM": {
+      "cvMacroF1": 0.8421,
+      "cvStd": 0.035,
+      "testMacroF1": 0.9244
+    },
+    "Logistic Regression": {
+      "cvMacroF1": 0.8399,
+      "cvStd": 0.0346,
+      "testMacroF1": 0.9372
+    }
+  },
+  "test": {
+    "macroF1": 0.9372,
+    "report": {
+      "stok": {
+        "precision": 0.9090909090909091,
+        "recall": 1.0,
+        "f1-score": 0.9523809523809523,
+        "support": 20.0
+      },
+      "penjualan": {
+        "precision": 1.0,
+        "recall": 0.9,
+        "f1-score": 0.9473684210526315,
+        "support": 20.0
+      },
+      "pembayaran": {
+        "precision": 0.8695652173913043,
+        "recall": 1.0,
+        "f1-score": 0.9302325581395349,
+        "support": 20.0
+      },
+      "lainnya": {
+        "precision": 1.0,
+        "recall": 0.85,
+        "f1-score": 0.918918918918919,
+        "support": 20.0
+      },
+      "accuracy": 0.9375,
+      "macro avg": {
+        "precision": 0.9446640316205533,
+        "recall": 0.9375,
+        "f1-score": 0.9372252126230094,
+        "support": 80.0
+      },
+      "weighted avg": {
+        "precision": 0.9446640316205533,
+        "recall": 0.9375,
+        "f1-score": 0.9372252126230094,
+        "support": 80.0
+      }
+    },
+    "confusionMatrix": [
+      [
+        20,
+        0,
+        0,
+        0
+      ],
+      [
+        2,
+        18,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        20,
+        0
+      ],
+      [
+        0,
+        0,
+        3,
+        17
+      ]
+    ],
+    "actedOn": 49,
+    "actedOnCorrect": 48
+  },
+  "audit": {
+    "total": 45,
+    "macroF1": 0.9133,
+    "actedOn": 20,
+    "actedOnCorrect": 20
+  },
+  "lookalikes": {
+    "total": 24,
+    "rejected": 22,
+    "actedOn": 1
+  }
+}

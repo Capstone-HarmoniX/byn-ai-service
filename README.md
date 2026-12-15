@@ -192,6 +192,32 @@ Tabel ini diukur tanpa LLM. Dengan Gemini, 11 dari 12 pertanyaan mirip ditolak d
 
 Enam pertanyaan usaha diuji bersamaan untuk memastikan chatbot tidak menolak semuanya. Keenamnya dijawab dengan intent yang benar. [Rincian dan cara mengulang](docs/uji-chatbot.md#uji-cakupan-dan-few-shot-pada-15-desember-2026)
 
+### Model klasifikasi pertanyaan
+
+Model tambahan ini dilatih sendiri untuk mengelompokkan pertanyaan menjadi `stok`, `penjualan`, `pembayaran`, atau `lainnya` tanpa LLM. Chatbot memakainya ketika semua LLM gagal dan tidak ada kata kunci yang cocok. Contohnya, "Barang apa yang paling laku?" sekarang tetap dijawab dari data penjualan.
+
+| Model | F1 makro validasi silang | F1 makro data uji |
+| --- | ---: | ---: |
+| Aturan kata kunci (cara sebelumnya) | 0,723 | 0,521 |
+| Naive Bayes | 0,797 | 0,909 |
+| Linear SVM | **0,842** | 0,924 |
+| **Logistic Regression (dipakai)** | 0,840 | **0,937** |
+
+Pilihan model dibuat dari validasi silang, bukan data uji. Linear SVM unggul 0,002, jauh di bawah variasi antarlipatan sebesar 0,035, tetapi tidak menghasilkan nilai keyakinan. Chatbot membutuhkan nilai itu agar hanya menjawab saat model cukup yakin, yaitu minimal 0,70.
+
+| Kelas | Presisi | Recall | F1 | Data latih | Data uji |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| stok | 0,91 | 1,00 | 0,95 | 77 | 20 |
+| penjualan | 1,00 | 0,90 | 0,95 | 82 | 20 |
+| pembayaran | 0,87 | 1,00 | 0,93 | 76 | 20 |
+| lainnya | 1,00 | 0,85 | 0,92 | 102 | 20 |
+
+**Audit dengan 45 pertanyaan baru menghasilkan F1 makro 0,913.** Versi pertama model keliru menganggap "siapa yang menang pemilu" sebagai pembayaran, sehingga data latihnya ditambah. Pertanyaan audit ditulis sebelum pelatihan ulang, jadi skor ini lebih ketat daripada tabel di atas.
+
+Dengan batas keyakinan tersebut, model memberi topik usaha untuk 20 dari 45 pertanyaan audit dan semuanya benar. Dari 24 pertanyaan lain yang hanya mirip istilah BYN, satu masih dianggap pertanyaan usaha.
+
+**Batasan:** semua pertanyaan latih dan uji dibuat tim, belum berasal dari pemilik toko. Skor pada pertanyaan asli bisa berbeda. [Data, cara melatih, dan contoh kesalahan](training/intent/README.md)
+
 ### Prompt terstruktur dan few-shot
 
 [Prompt](app/llm.py) terdiri atas aturan, empat contoh tanya jawab, dan skema JSON. Contohnya mencakup keempat intent serta jawaban `data`, `no_data`, dan `out_of_scope` dengan gaya bahasa yang singkat dan sopan. Contoh tidak disertakan saat chatbot mengutip dokumen panduan, karena format balasannya berbeda.
@@ -209,7 +235,7 @@ Few-shot belum menunjukkan peningkatan pada uji ini karena kedua konfigurasi sud
 | --- | --- |
 | Menghubungkan aplikasi web | [Kontrak dan contoh JSON](docs/api.md) · [Alur Next.js dan FastAPI](docs/integrasi-ml-ai.md) |
 | Menjalankan layanan | [Konfigurasi dan provider](docs/operasional.md) · [Pengujian](docs/operasional.md#pengujian-dan-ci) · [Pemecahan masalah](docs/operasional.md#pemecahan-masalah) |
-| Memperbarui model dan panduan | [Paket model prediksi](models/stock_forecast/README.md) · [Penulisan dokumen RAG](docs/panduan-dokumen-rag.md) |
+| Memperbarui model dan panduan | [Paket model prediksi](models/stock_forecast/README.md) · [Model klasifikasi pertanyaan](training/intent/README.md) · [Penulisan dokumen RAG](docs/panduan-dokumen-rag.md) |
 
 <details>
 <summary><strong>Cakupan tugas Gen AI Asah 2026 · D3–D9</strong></summary>
