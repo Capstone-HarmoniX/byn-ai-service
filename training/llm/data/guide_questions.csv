@@ -1,0 +1,83 @@
+heading,text
+Apa saja bagian yang ada di dashboard?,apa itu dashboard di aplikasi BYN
+Apa saja bagian yang ada di dashboard?,jelaskan cara kerja bagian bagian dashboard
+Apa arti KPI Total Permintaan Mingguan?,apa arti total permintaan mingguan
+Apa arti KPI Total Permintaan Mingguan?,KPI permintaan mingguan itu apa ya
+Apa arti KPI Prediksi Minggu Depan?,apa maksud prediksi minggu depan di dashboard
+Apa arti KPI Prediksi Minggu Depan?,angka prediksi minggu depan maksudnya apa
+Apa arti KPI Total Stok Gudang?,apa arti total stok gudang di dashboard
+Apa arti KPI Total Stok Gudang?,kak KPI total stok gudang itu apa
+Apa arti KPI Produk Perlu Restock?,produk perlu restock itu apa sih di dashboard
+Apa arti KPI Produk Perlu Restock?,maksud angka produk perlu restock
+Bagaimana cara membaca Ranking Penjualan Produk?,cara baca ranking penjualan produk
+Bagaimana cara membaca Ranking Penjualan Produk?,gimana cara membaca peringkat penjualan produk
+Bagaimana cara membaca perbandingan stok tersedia dengan prediksi permintaan?,cara membandingkan stok tersedia dengan prediksi permintaan
+Bagaimana cara membaca perbandingan stok tersedia dengan prediksi permintaan?,gimana membaca grafik stok dan prediksi permintaan
+Bagaimana cara melihat pola permintaan berdasarkan bulan?,cara lihat pola permintaan per bulan
+Bagaimana cara melihat pola permintaan berdasarkan bulan?,gimana cara tahu pola permintaan tiap bulan
+Apa arti KPI Penjualan Minggu Ini?,apa arti KPI penjualan minggu ini
+Apa arti KPI Penjualan Minggu Ini?,KPI penjualan minggu ini maksudnya apa
+Apa arti KPI Total Piutang?,total piutang di dashboard itu apa
+Apa arti KPI Total Piutang?,maksud KPI total piutang
+Bagaimana cara membaca Tren Penjualan Bulanan?,cara membaca grafik tren penjualan bulanan
+Bagaimana cara membaca Tren Penjualan Bulanan?,tren penjualan bulanan cara bacanya gimana caranya
+Bagaimana cara melihat perbandingan pembayaran Cash dan Bon?,cara melihat perbandingan pembayaran cash dan bon di dashboard
+Bagaimana cara melihat perbandingan pembayaran Cash dan Bon?,gimana cara lihat perbandingan cash sama bon
+Apa arti Umur Piutang Pelanggan?,apa maksud umur piutang pelanggan
+Apa arti Umur Piutang Pelanggan?,umur piutang pelanggan itu apa
+Bagaimana cara menggunakan filter pada dashboard Manajemen Stok?,cara pakai filter di dashboard manajemen stok
+Bagaimana cara menggunakan filter pada dashboard Manajemen Stok?,gimana cara filter dashboard stok
+Bagaimana cara menggunakan filter pada dashboard Manajemen Keuangan?,cara menggunakan filter di manajemen keuangan
+Bagaimana cara menggunakan filter pada dashboard Manajemen Keuangan?,gimana cara filter data di dashboard keuangan
+Apa perbedaan dashboard Manajemen Stok dan Manajemen Keuangan?,apa beda manajemen stok sama manajemen keuangan di dashboard
+Apa perbedaan dashboard Manajemen Stok dan Manajemen Keuangan?,jelaskan arti dashboard manajemen stok dan manajemen keuangan
+"Apa arti dus, stok tercatat, dan stok fisik?",apa arti stok tercatat
+"Apa arti dus, stok tercatat, dan stok fisik?",stok fisik itu apa
+"Apa arti dus, stok tercatat, dan stok fisik?",apa beda stok tercatat dan stok fisik
+Apa arti stok minimum?,stok minimum itu apa ya kak
+Apa arti stok minimum?,maksudnya stok minimum
+Apa arti barang masuk dan barang keluar?,apa arti barang masuk
+Apa arti barang masuk dan barang keluar?,barang keluar itu apa
+Mengapa stok tercatat bisa berbeda dengan stok fisik?,kenapa stok tercatat beda sama stok fisik
+Mengapa stok tercatat bisa berbeda dengan stok fisik?,mengapa jumlah stok fisik tidak sama dengan yang tercatat
+Berapa lama tempo pembayaran bon pelanggan?,tempo bon pelanggan berapa lama
+Berapa lama tempo pembayaran bon pelanggan?,kapan batas tempo pembayaran pelanggan
+Bagaimana BYN menentukan kebutuhan restock pelanggan?,bagaimana cara menentukan kebutuhan restock pelanggan
+Bagaimana BYN menentukan kebutuhan restock pelanggan?,cara sales memperkirakan kebutuhan restock toko pelanggan
+Apa yang dilakukan jika stok pelanggan masih mencukupi?,kalau stok pelanggan masih cukup harus ngapain
+Apa yang dilakukan jika stok pelanggan masih mencukupi?,apa yang harus dilakukan jika stok pelanggan masih mencukupi
+Apa yang dilakukan jika stok pelanggan diperkirakan tidak mencukupi?,kalau stok pelanggan kurang harus apa
+Apa yang dilakukan jika stok pelanggan diperkirakan tidak mencukupi?,apa yang perlu dilakukan jika stok pelanggan tidak mencukupi
+Bagaimana menentukan stok minimum produk di aplikasi?,cara menentukan stok minimum produk di aplikasi
+Bagaimana menentukan stok minimum produk di aplikasi?,gimana cara isi stok minimum produk
+Bagaimana cara menambahkan produk dan stok awal?,cara menambahkan produk dan stok awal
+Bagaimana cara menambahkan produk dan stok awal?,gimana cara masukin produk baru ke aplikasi
+Bagaimana cara mencatat barang masuk?,gimana cara catat barang masuk
+Bagaimana cara mencatat barang masuk?,langkah mencatat barang masuk dari supplier
+Bagaimana cara mencatat pesanan?,langkah membuat pesanan di aplikasi
+Bagaimana cara mencatat pengiriman atau membatalkan pesanan?,cara mencatat pengiriman
+Bagaimana cara mencatat pengiriman atau membatalkan pesanan?,gimana cara batalkan pesanan toko
+Apa beda pembayaran cash dan bon?,apa perbedaan cash sama bon
+Apa beda pembayaran cash dan bon?,apa arti pembayaran bon
+Bagaimana cara memeriksa bon yang belum lunas?,cara memeriksa bon yang belum lunas
+Bagaimana cara memeriksa bon yang belum lunas?,langkah mengecek bon belum lunas
+Apa arti bon tertua?,apa arti bon tertua di aplikasi
+Apa arti bon tertua?,maksud bon tertua
+"Bagaimana cara mengubah bon menjadi lunas, dan apa dampaknya pada total bon?",cara mengubah bon jadi lunas
+"Bagaimana cara mengubah bon menjadi lunas, dan apa dampaknya pada total bon?",gimana cara menandai bon lunas
+Apa arti periode ringkasan penjualan?,apa arti periode ringkasan
+Apa arti periode ringkasan penjualan?,periode ringkasan penjualan itu apa
+Bagaimana cara membaca total dus terjual dan produk terlaris?,cara membaca total dus terjual
+Bagaimana cara membaca total dus terjual dan produk terlaris?,gimana membaca daftar produk terlaris
+Bagaimana alur pesanan hingga pengiriman dilakukan?,jelaskan prosedur pesanan sampai pengiriman
+Bagaimana alur pesanan hingga pengiriman dilakukan?,langkah alur pesanan hingga pengiriman
+Apa yang terjadi jika pengiriman melebihi stok?,apa yang terjadi jika kirim barang lebih dari stok
+Apa yang terjadi jika pengiriman melebihi stok?,kalau pengiriman melebihi stok harus apa
+Bagaimana cara melihat riwayat pesanan yang sudah dikirim?,cara lihat riwayat pesanan yang sudah dikirim
+Bagaimana cara melihat riwayat pesanan yang sudah dikirim?,gimana cara cek riwayat pesanan terkirim
+Apakah riwayat pesanan terkirim sama dengan riwayat pergerakan stok?,apa beda riwayat pesanan terkirim dan riwayat pergerakan stok
+Apakah riwayat pesanan terkirim sama dengan riwayat pergerakan stok?,riwayat pergerakan stok itu apa
+Bagaimana barang masuk memengaruhi stok?,bagaimana barang masuk memengaruhi stok
+Bagaimana barang masuk memengaruhi stok?,kenapa stok bertambah setelah barang masuk
+Bagaimana pengiriman memengaruhi stok?,kenapa stok berkurang setelah pengiriman
+Bagaimana pengiriman memengaruhi stok?,gimana pengiriman memengaruhi stok gudang

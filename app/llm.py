@@ -374,6 +374,22 @@ def strip_code_fence(text: str) -> str:
     return match.group(1) if match else text
 
 
+def chat_messages(
+    prompt: str, instruction: str, schema: type[ChatReply]
+) -> list[dict[str, str]]:
+    """Messages for Chat Completions. training/llm trains on this exact text."""
+    json_schema = portable_schema(schema.model_json_schema())
+    # Proxies that ignore response_format still see the expected shape.
+    system = (
+        f"{instruction} Balas hanya dengan satu objek JSON yang sesuai schema ini: "
+        f"{json.dumps(json_schema, ensure_ascii=False)}"
+    )
+    return [
+        {"role": "system", "content": system},
+        {"role": "user", "content": prompt},
+    ]
+
+
 def openai_compatible_reply(
     config: LLMConfig,
     prompt: str,
@@ -381,18 +397,9 @@ def openai_compatible_reply(
     schema: type[ChatReply],
     timeout: float = ATTEMPT_TIMEOUT_SECONDS,
 ) -> str:
-    json_schema = portable_schema(schema.model_json_schema())
-    # Proxies that ignore response_format still see the expected shape.
-    system = (
-        f"{instruction} Balas hanya dengan satu objek JSON yang sesuai schema ini: "
-        f"{json.dumps(json_schema, ensure_ascii=False)}"
-    )
     payload = {
         "model": config.model,
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": prompt},
-        ],
+        "messages": chat_messages(prompt, instruction, schema),
         # Some proxies answer with server-sent events unless told not to.
         "stream": False,
         "max_tokens": 2048,
@@ -401,7 +408,7 @@ def openai_compatible_reply(
             "json_schema": {
                 "name": "byn_business_assistant",
                 "strict": True,
-                "schema": json_schema,
+                "schema": portable_schema(schema.model_json_schema()),
             },
         },
     }
