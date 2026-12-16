@@ -115,8 +115,8 @@ Dokumen Markdown atau TXT dipecah per judul dan disimpan sebagai embedding di Ch
 ## Pengujian dan CI
 
 ```powershell
-uv run --locked ruff check app tests evaluate_chat.py
-uv run --locked ruff format --check app tests evaluate_chat.py
+uv run --locked ruff check app tests training evaluate_chat.py
+uv run --locked ruff format --check app tests training evaluate_chat.py
 uv run --locked python -m unittest discover -s tests -v
 ```
 
@@ -197,6 +197,35 @@ curl -H "X-API-Key: <key>" http://127.0.0.1:8000/api/v1/health
 
 `-p 127.0.0.1:8000:8000` hanya menerima koneksi dari VPS itu sendiri. Gunakan reverse proxy dengan TLS, atau `-p 8000:8000` jika backend memanggil langsung dari luar VPS.
 
+### Deploy otomatis ke VPS
+
+Setelah push ke `main` lolos job `checks` dan `docker`, job `deploy` di [ci.yml](../.github/workflows/ci.yml) menjalankan [deploy.sh](../scripts/deploy.sh) di VPS lewat SSH. Job ini dilewati sampai variabel `VPS_DEPLOY_ENABLED` bernilai `true`.
+
+Skrip mengambil `main` terbaru, membangun image, mengganti container, lalu memeriksa `/health`. Tag `latest` hanya berpindah jika pemeriksaan berhasil. Jika gagal, skrip menjalankan kembali image `latest` dan job ditandai gagal. Layanan terputus sebentar saat container diganti.
+
+Siapkan sekali:
+
+1. Di VPS, pastikan repo berupa clone Git yang bisa menjalankan `git fetch` tanpa password, `.env` ada di folder utama repo, dan pengguna SSH bisa menjalankan `docker`. Ambil `main` terbaru, lalu uji dengan `bash scripts/deploy.sh`.
+2. Buat pasangan key SSH khusus deploy. Tambahkan public key ke `~/.ssh/authorized_keys` di VPS dengan perintah yang dibatasi:
+
+   ```text
+   restrict,command="bash /path/ke/byn-ai-service/scripts/deploy.sh" ssh-ed25519 AAAA... deploy
+   ```
+
+3. Di GitHub, buka **Settings → Secrets and variables → Actions**, lalu isi secret berikut.
+
+   | Secret | Isi |
+   | --- | --- |
+   | `VPS_HOST` | Alamat VPS |
+   | `VPS_USER` | Pengguna SSH |
+   | `VPS_PORT` | Port SSH, opsional, default 22 |
+   | `VPS_SSH_KEY` | Private key khusus deploy |
+   | `VPS_KNOWN_HOSTS` | Hasil `ssh-keyscan -p <port> <host>` setelah fingerprint dicocokkan dengan VPS |
+
+4. Tambahkan variabel repo `VPS_DEPLOY_ENABLED` dengan nilai `true`.
+
+Skrip mempertahankan pemetaan port container yang sedang berjalan. Untuk mengubahnya, jalankan manual sekali, misalnya `PUBLISH=8000:8000 bash scripts/deploy.sh`.
+
 ### Render
 
 Untuk demo Asah, gunakan data sintetis dan key khusus demo. Pada layanan yang sudah ada, cek `APP_ENV=demo`, `ENABLE_DOCS=true`, dan health check `/health` di Render, lalu deploy ulang dan buka `/docs`.
@@ -244,11 +273,14 @@ app/
 ├── predict.py          # prediksi harian, baseline, dan prediksi mingguan
 ├── dashboard.py        # template dashboard v1
 ├── forecast_model.py   # pemuat model joblib dan fitur mingguan
+├── intent_model.py     # klasifikasi pertanyaan saat semua LLM gagal
 └── rag/                # chunking, embedding, ChromaDB, reranker, ingest
 knowledge/byn/          # dokumen panduan yang diindeks saat build Docker
 knowledge/demo/         # dokumen contoh untuk uji lokal
 models/stock_forecast/  # tempat model dari tim DS (lihat README di dalamnya)
 docs/                   # panduan integrasi, dokumen RAG, dan hasil uji
+training/intent/        # data dan skrip pelatihan model klasifikasi
+scripts/deploy.sh       # deploy ke VPS dengan rollback
 evaluate_chat.py        # evaluasi pencarian dan jawaban chatbot
 tests/                  # tes unittest
 Dockerfile, render.yaml # deploy
