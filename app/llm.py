@@ -107,6 +107,11 @@ DEFAULT_BASE_URLS = {
     "anthropic": "https://api.anthropic.com/v1",
     "openrouter": "https://openrouter.ai/api/v1",
 }
+# The fine-tuned model from training/llm, started by scripts/run_llm.sh. The
+# address is fixed because it is the only upstream allowed without HTTPS.
+LOCAL_PROVIDER = "local"
+LOCAL_MODEL = "byn-qwen-0.5b"
+LOCAL_COMPLETIONS_URL = "http://byn-llm:8080/v1/chat/completions"
 STRATEGIES = frozenset({"fallback", "round-robin"})
 _rotation = itertools.count()
 _rotation_lock = threading.Lock()
@@ -121,6 +126,10 @@ class LLMConfig:
     name: str = ""
 
     @property
+    def is_local(self) -> bool:
+        return self.name == LOCAL_PROVIDER
+
+    @property
     def label(self) -> str:
         return f"{self.name or self.provider} {self.model}"
 
@@ -129,6 +138,14 @@ def _read_provider(prefix: str, legacy_gemini: bool) -> LLMConfig | None:
     provider = os.getenv(f"{prefix}PROVIDER", "").strip().lower() or "gemini"
     key = os.getenv(f"{prefix}API_KEY", "").strip()
     model = os.getenv(f"{prefix}MODEL", "").strip()
+    if provider == LOCAL_PROVIDER:
+        return LLMConfig(
+            "openai-compatible",
+            LOCAL_MODEL,
+            LOCAL_PROVIDER,
+            LOCAL_COMPLETIONS_URL,
+            name=LOCAL_PROVIDER,
+        )
     if provider == "gemini":
         if legacy_gemini:
             key = key or os.getenv("GEMINI_API_KEY", "").strip()
@@ -183,12 +200,18 @@ def read_strategy() -> str:
 
 
 def order_chain(chain: list[LLMConfig], strategy: str) -> list[LLMConfig]:
-    """Round robin starts each request at the next LLM; the rest stay as backups."""
-    if strategy != "round-robin" or len(chain) < 2:
-        return chain
+    """Round robin starts each request at the next LLM; the rest stay as backups.
+
+    The local model is slow on a small VPS, so it always comes last and gets
+    whatever time is left.
+    """
+    local = [config for config in chain if config.is_local]
+    hosted = [config for config in chain if not config.is_local]
+    if strategy != "round-robin" or len(hosted) < 2:
+        return hosted + local
     with _rotation_lock:
-        start = next(_rotation) % len(chain)
-    return chain[start:] + chain[:start]
+        start = next(_rotation) % len(hosted)
+    return hosted[start:] + hosted[:start] + local
 
 
 def should_search_documents(question: str) -> bool:
@@ -397,7 +420,7 @@ def openai_compatible_reply(
     schema: type[ChatReply],
     timeout: float = ATTEMPT_TIMEOUT_SECONDS,
 ) -> str:
-    payload = {
+    payload: dict[str, Any] = {
         "model": config.model,
         "messages": chat_messages(prompt, instruction, schema),
         # Some proxies answer with server-sent events unless told not to.
@@ -412,6 +435,9 @@ def openai_compatible_reply(
             },
         },
     }
+    if config.is_local:
+        # Scores in training/llm were measured without sampling.
+        payload["temperature"] = 0
 
     async def read_completion() -> bytes:
         # An inactivity timeout alone is reset by every upstream keepalive.

@@ -1,6 +1,6 @@
 # Fine-tuning model chatbot lokal
 
-**Status: model 0.5B sudah dilatih, tetapi belum dipakai di layanan.** Chatbot masih memakai Gemini.
+**Status: model 0.5B sudah dilatih dan dapat dipasang sebagai cadangan terakhir chatbot.** [Cara memasang](../../docs/operasional.md#model-lokal-sebagai-cadangan)
 
 Tujuannya adalah model yang cukup kecil untuk VPS dengan 2 core dan RAM 2 GB. Model dasarnya Qwen2.5 0.5B Instruct (Apache 2.0).
 
@@ -25,6 +25,15 @@ Prompt dan hasil pencarian panduan diambil dari kode layanan. Buat ulang dataset
 ```bash
 uv run --locked python -m training.llm.build_dataset
 ```
+
+## File model
+
+File GGUF tidak disimpan di repo karena berukuran 531 MB. Skrip pemasangan menolak file yang hash-nya berbeda.
+
+| Rincian | Nilai |
+| --- | --- |
+| File | `byn-qwen-0.5b-q8.gguf` |
+| SHA-256 | `917e1581590d9495706945863c10acc44eb3774fefde33de9dcbe8e70a72b04f` |
 
 ## Melatih
 
@@ -73,7 +82,20 @@ File GGUF Q8 (531 MB) dijalankan dengan `llama-server` di laptop, dibatasi dua c
 | Lebih dari 10 detik | 2 dari 90 |
 | RAM tertinggi dengan `--cache-ram 0 --ctx-checkpoints 0` | 672 MB |
 
-Waktu dan RAM diukur dengan 90 pertanyaan. Tanpa dua opsi itu, RAM naik sampai 1.057 MB. Kecepatan di VPS belum diukur.
+Waktu dan RAM diukur dengan 90 pertanyaan. Tanpa dua opsi itu, RAM naik sampai 1.057 MB.
+
+### Kecepatan di VPS
+
+Empat permintaan dikirim empat kali ke VPS dengan 2 core dan RAM 2 GB pada 17 Desember 2026.
+
+| Pertanyaan | Waktu | Jawaban |
+| --- | ---: | --- |
+| Stok produk, konteks panjang | 17,8 sampai 21,0 detik | Salah, dijawab sebagai bon |
+| Stok produk yang tidak ada di data | 6,9 sampai 7,0 detik | Benar |
+| Pertanyaan di luar usaha | 10,1 sampai 10,3 detik | Benar |
+| Tempo pembayaran dari panduan | 16,6 sampai 16,7 detik | Benar |
+
+RAM container mencapai 664 MB. Model terlalu lambat untuk menjadi LLM utama, sehingga layanan selalu mencobanya paling akhir.
 
 ## Batasan
 

@@ -218,6 +218,19 @@ Dengan batas keyakinan tersebut, model memberi topik usaha untuk 20 dari 45 pert
 
 **Batasan:** semua pertanyaan latih dan uji dibuat tim, belum berasal dari pemilik toko. Skor pada pertanyaan asli bisa berbeda. [Data, cara melatih, dan contoh kesalahan](training/intent/README.md)
 
+### Model bahasa lokal hasil fine-tuning
+
+Tim melatih Qwen2.5 0.5B, model open-source yang cukup kecil untuk VPS. Layanan dapat memakainya sebagai **cadangan terakhir** saat LLM lain gagal. Fitur ini opsional dan harus diaktifkan di konfigurasi.
+
+| Skor pada 232 pertanyaan uji | Model asli | Setelah dilatih |
+| --- | ---: | ---: |
+| F1 makro intent | 0,271 | **0,971** |
+| Pertanyaan di luar usaha ditolak | 0,000 | **0,983** |
+| Panduan yang dipilih benar | 0,000 | **0,962** |
+| Tahu data ada atau tidak | 0,517 | **0,983** |
+
+**Batasan:** pertanyaan uji bersifat sintetis. Di VPS dengan 2 core, satu jawaban membutuhkan 7 sampai 21 detik, jadi model ini tidak dipakai sebagai LLM utama. [Cara melatih dan skor lengkap](training/llm/README.md) · [Cara memasang](docs/operasional.md#model-lokal-sebagai-cadangan)
+
 ### Prompt terstruktur dan few-shot
 
 [Prompt](app/llm.py) terdiri atas aturan, empat contoh tanya jawab, dan skema JSON. Contohnya mencakup keempat intent serta jawaban `data`, `no_data`, dan `out_of_scope` dengan gaya bahasa yang singkat dan sopan. Contoh tidak disertakan saat chatbot mengutip dokumen panduan, karena format balasannya berbeda.
@@ -235,7 +248,7 @@ Few-shot belum menunjukkan peningkatan pada uji ini karena kedua konfigurasi sud
 | --- | --- |
 | Menghubungkan aplikasi web | [Kontrak dan contoh JSON](docs/api.md) · [Alur Next.js dan FastAPI](docs/integrasi-ml-ai.md) |
 | Menjalankan layanan | [Konfigurasi dan provider](docs/operasional.md) · [Pengujian](docs/operasional.md#pengujian-dan-ci) · [Pemecahan masalah](docs/operasional.md#pemecahan-masalah) |
-| Memperbarui model dan panduan | [Paket model prediksi](models/stock_forecast/README.md) · [Model klasifikasi pertanyaan](training/intent/README.md) · [Penulisan dokumen RAG](docs/panduan-dokumen-rag.md) |
+| Memperbarui model dan panduan | [Paket model prediksi](models/stock_forecast/README.md) · [Model klasifikasi pertanyaan](training/intent/README.md) · [Model bahasa lokal](training/llm/README.md) · [Penulisan dokumen RAG](docs/panduan-dokumen-rag.md) |
 
 <details>
 <summary><strong>Cakupan tugas Gen AI Asah 2026 · D3–D9</strong></summary>
