@@ -4,11 +4,11 @@
 
 BYN Jaya Perkasa Grosir menjual minuman per dus kepada toko Madura dan agen. Layanan FastAPI ini membantu pemilik menentukan jumlah pesanan ulang dan memeriksa stok, penjualan, serta bon dari aplikasi BYN.
 
-[Mulai cepat](#mulai-cepat) · [Model ML dan perbandingan](#machine-learning-ml-untuk-prediksi-stok) · [Chatbot Gemini](#fitur-ai-generatif) · [Contoh API](docs/api.md) · [Integrasi web](docs/integrasi-ml-ai.md) · [Deploy](docs/operasional.md#deploy) · [Bukti tiap kriteria](#cakupan-tugas-gen-ai-asah-2026)
+[Teknologi](#teknologi) · [Mulai cepat](#mulai-cepat) · [Model ML dan perbandingan](#machine-learning-ml-untuk-prediksi-stok) · [Chatbot Gemini](#fitur-ai-generatif) · [Contoh API](docs/api.md) · [Integrasi web](docs/integrasi-ml-ai.md) · [Deploy](docs/operasional.md#deploy) · [Bukti tiap kriteria](#cakupan-tugas-gen-ai-asah-2026)
 
 ## Cara kerja
 
-![Next.js mengambil data bisnis dan memanggil FastAPI untuk prediksi stok atau chat dengan panduan BYN](docs/arsitektur-byn.png)
+![Browser memanggil Next.js, lalu Next.js memanggil FastAPI di VPS. FastAPI memakai model prediksi, klasifikasi, ChromaDB, dan LLM berurutan: Gemini, OpenRouter, lalu Qwen lokal](docs/arsitektur-byn.png)
 
 | Pertanyaan pemilik | Cara layanan menjawab |
 | --- | --- |
@@ -16,6 +16,22 @@ BYN Jaya Perkasa Grosir menjual minuman per dus kepada toko Madura dan agen. Lay
 | Toko mana yang masih punya bon? | Asisten menggunakan saldo dan tanggal bon dari Next.js. Backend mengganti kode toko dalam jawaban dengan nama toko. |
 | Bagaimana cara mencatat pelunasan? | Sistem RAG mencari panduan BYN di ChromaDB. Asisten mengutip bagian yang relevan dan mencantumkan sumbernya. |
 | Kapan pesanan dikirim? | Model klasifikasi mengenali pertanyaan pesanan, lalu jawabannya dikutip dari panduan pengiriman. |
+
+## Teknologi
+
+| Bagian | Teknologi |
+| --- | --- |
+| API | Python 3.11, FastAPI, Pydantic, Uvicorn |
+| Prediksi stok | scikit-learn (Pooled Huber) |
+| Klasifikasi pertanyaan | scikit-learn (Logistic Regression) |
+| LLM utama | Gemini API |
+| LLM cadangan | OpenRouter, lalu Qwen2.5 0.5B hasil fine-tuning dengan llama.cpp |
+| Pencarian panduan (RAG) | ChromaDB, Multilingual E5 Small, ONNX Runtime |
+| Pengujian dan CI | unittest, Ruff, coverage, GitHub Actions |
+| Deploy | Docker di VPS, Render untuk demo |
+| Aplikasi web | [`stock-fs-app`](https://github.com/Capstone-HarmoniX/stock-fs-app): Next.js, PostgreSQL (Supabase), Cloudflare R2 |
+
+Tautan resmi dan sumber data ada di [Sumber data dan teknologi](#sumber-data-dan-teknologi).
 
 ## Mulai cepat
 
@@ -136,6 +152,8 @@ Diagram ini menyederhanakan satu hal: pertanyaan dengan kata khas panduan sepert
 | 2 | `gemini-3.1-flash-lite` | Cadangan saat model utama sibuk |
 | 3 | `nvidia/nemotron-3.5-super-vl:free` lewat OpenRouter | Cadangan saat Gemini tidak tersedia |
 | 4 | Qwen2.5 0.5B [hasil fine-tuning tim](#model-bahasa-lokal-hasil-fine-tuning), berjalan di VPS yang sama | Cadangan terakhir, tanpa layanan luar |
+
+**Kenapa Gemini tetap dipakai walaupun ada model lokal?** Median waktu respons Gemini 1,7 detik, sedangkan Qwen lokal membutuhkan 7 sampai 21 detik di VPS 2 core. Qwen menjaga chatbot tetap bisa menjawab saat kuota atau server LLM luar bermasalah.
 
 Model lokal dipasang di VPS pada 17 Desember 2026. Lewat layanan, model ini menjawab pertanyaan stok dengan benar dalam 13,8 detik.
 
@@ -273,6 +291,7 @@ Few-shot belum menunjukkan peningkatan pada uji ini karena kedua konfigurasi sud
 
 | Kebutuhan | Panduan |
 | --- | --- |
+| Memahami susunan sistem | [Arsitektur, keputusan desain, dan risiko](docs/arsitektur.md) |
 | Menghubungkan aplikasi web | [Kontrak dan contoh JSON](docs/api.md) · [Alur Next.js dan FastAPI](docs/integrasi-ml-ai.md) |
 | Menjalankan layanan | [Konfigurasi dan provider](docs/operasional.md) · [Pengujian](docs/operasional.md#pengujian-dan-ci) · [Pemecahan masalah](docs/operasional.md#pemecahan-masalah) |
 | Memperbarui model dan panduan | [Paket model prediksi](models/stock_forecast/README.md) · [Model klasifikasi pertanyaan](training/intent/README.md) · [Model bahasa lokal](training/llm/README.md) · [Penulisan dokumen RAG](docs/panduan-dokumen-rag.md) |
@@ -307,6 +326,7 @@ Few-shot belum menunjukkan peningkatan pada uji ini karena kedua konfigurasi sud
 
 - **Data simulasi.** Model prediksi dan data uji chatbot belum memakai transaksi atau pertanyaan asli BYN.
 - **Pemasukan dalam rupiah dan barang masuk belum bisa ditanyakan.** Aplikasi web baru mengirim stok, bon, dan penjualan dalam dus.
+- **Model lokal bisa kehabisan waktu.** Semua LLM berbagi batas 25 detik. Jika LLM luar gagal karena lambat, bukan karena langsung menolak, sisa waktu untuk Qwen bisa tidak cukup.
 - **Chatbot hanya membaca.** Pesanan dan perubahan data tetap dibuat di aplikasi.
 - **Delapan endpoint dashboard masih template** dan membalas HTTP 501. Endpoint prediksi dan chat tidak terpengaruh.
 - **Alur lengkap dari web yang sudah online belum dibuktikan.** [Status verifikasi](docs/integrasi-ml-ai.md#status-verifikasi-untuk-demo-asah)
