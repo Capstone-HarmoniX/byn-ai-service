@@ -19,6 +19,8 @@ if [ -z "${PUBLISH:-}" ]; then
   PUBLISH="${PUBLISH#:}"
   PUBLISH="${PUBLISH:-127.0.0.1:8000:8000}"
 fi
+# Extra Docker networks, such as the one shared with byn-llm, are kept as well.
+NETWORKS="$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "$NAME" 2>/dev/null || true)"
 HOST_PORT="${PUBLISH%:*}"
 HOST_PORT="${HOST_PORT##*:}"
 
@@ -34,7 +36,10 @@ docker build --quiet -t "$IMAGE:candidate" .
 start() {
   docker rm -f "$NAME" >/dev/null 2>&1 || true
   docker run -d --name "$NAME" --restart unless-stopped \
-    -p "$PUBLISH" --env-file .env "$1" >/dev/null
+    -p "$PUBLISH" --env-file .env "$1" >/dev/null || return 1
+  for network in $NETWORKS; do
+    [ "$network" = bridge ] || docker network connect "$network" "$NAME" || return 1
+  done
 }
 
 healthy() {

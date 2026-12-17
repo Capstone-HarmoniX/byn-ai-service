@@ -51,6 +51,7 @@ def validate_settings(mode: str) -> frozenset[UUID]:
     urls = [
         c.completions_url or "https://generativelanguage.googleapis.com"
         for c in read_llm_chain()
+        if not c.is_local  # fixed address on the private Docker network
     ]
     if (
         os.getenv("RAG_INDEX_PATH", "").strip()

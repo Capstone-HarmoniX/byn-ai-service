@@ -214,6 +214,28 @@ class LLMChainTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.models_tried(), ["model-a", "model-b", "model-c"])
 
+    def test_local_model_is_always_tried_last(self):
+        def respond(request):
+            local = json.loads(request.content)["model"] == llm.LOCAL_MODEL
+            return completion() if local else httpx2.Response(429, json={})
+
+        self.upstream(respond)
+        env = THREE_PROVIDERS | {"LLM_FALLBACK_1_PROVIDER": "local"}
+        for strategy in ("fallback", "round-robin"):
+            self.requests.clear()
+            with (
+                self.subTest(strategy=strategy),
+                patch.dict(os.environ, env | {"LLM_STRATEGY": strategy}),
+                self.assertLogs("app.llm"),
+            ):
+                for _ in range(2):
+                    response = self.client.post(CHAT, json=PAYLOAD, headers=HEADERS)
+                    self.assertEqual(response.status_code, 200)
+                self.assertEqual(self.models_tried()[2::3], [llm.LOCAL_MODEL] * 2)
+                self.assertEqual(self.requests[2]["_url"], llm.LOCAL_COMPLETIONS_URL)
+                self.assertEqual(self.requests[2]["temperature"], 0)
+                self.assertNotIn("temperature", self.requests[0])
+
     def test_unknown_strategy_means_fallback(self):
         with patch.dict(os.environ, {"LLM_STRATEGY": "random"}):
             self.assertEqual(llm.read_strategy(), "fallback")

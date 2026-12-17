@@ -9,7 +9,7 @@ Semua konfigurasi lewat environment variable. `.env` sudah ada di `.gitignore`, 
 | Variabel | Wajib | Fungsi |
 | --- | --- | --- |
 | `AI_SERVICE_API_KEY` | Ya | Key antar-layanan. Backend mengirimnya di header `X-API-Key`. |
-| `LLM_PROVIDER` | Tidak | `gemini` (default), `openai`, `anthropic`, `openrouter`, atau `openai-compatible`. |
+| `LLM_PROVIDER` | Tidak | `gemini` (default), `openai`, `anthropic`, `openrouter`, `openai-compatible`, atau `local`. |
 | `LLM_API_KEY` | Ya untuk chat | Key provider LLM. |
 | `LLM_MODEL` | Tergantung | Wajib selain Gemini. Opsional untuk Gemini. |
 | `LLM_BASE_URL` | Untuk `openai-compatible` | Misalnya `https://openrouter.ai/api/v1`. Opsional untuk `openai`, `anthropic`, dan `openrouter`. |
@@ -83,6 +83,25 @@ LLM_STRATEGY=round-robin
 - Untuk provider selain Gemini, layanan meminta `stream: false`, menuliskan schema jawaban di instruksi sistem, dan membuang pembungkus ```` ```json ```` jika ada. Ini agar proxy lokal yang mengabaikan `response_format` tetap bisa dipakai.
 - `GEMINI_API_KEY` dan `GEMINI_MODEL` hanya berlaku untuk LLM utama.
 - Jika semua provider gagal, layanan mengikuti [aturan jawaban cadangan](api.md#jawaban-cadangan-saat-llm-gagal).
+
+### Model lokal sebagai cadangan
+
+Provider `local` memakai [Qwen2.5 0.5B hasil fine-tuning](../training/llm/README.md) di VPS yang sama. Model ini selalu dicoba paling akhir pada kedua strategi.
+
+1. Letakkan `byn-qwen-0.5b-q8.gguf` di `~/byn-model`, lalu jalankan `bash scripts/run_llm.sh`. Skrip memeriksa hash file, menyalakan container `byn-llm`, dan menghubungkannya dengan `byn-ai` lewat jaringan Docker `byn-net`.
+2. Tambahkan ke `.env` pada nomor fallback yang masih kosong:
+
+   ```env
+   LLM_FALLBACK_2_PROVIDER=local
+   ```
+
+3. Jalankan `bash scripts/deploy.sh` agar konfigurasi baru terbaca.
+
+- Key, model, URL, dan `ALLOWED_UPSTREAM_HOSTS` tidak perlu diisi. Alamatnya tetap dan port model tidak dibuka di host.
+- Sediakan sekitar 660 MB RAM. Container dibatasi 850 MB.
+- Di VPS 2 core, jawaban membutuhkan 7 sampai 21 detik. Jika LLM sebelumnya gagal karena timeout, sisa waktu dari batas 25 detik bisa tidak cukup.
+- Model menangani satu pertanyaan pada satu waktu. Pertanyaan lain menunggu giliran.
+- Untuk mematikan, hapus `LLM_FALLBACK_2_PROVIDER`, deploy ulang, lalu hentikan container `byn-llm`.
 
 ## RAG untuk dokumen panduan
 
@@ -224,7 +243,7 @@ Siapkan sekali:
 
 4. Tambahkan variabel repo `VPS_DEPLOY_ENABLED` dengan nilai `true`.
 
-Skrip mempertahankan pemetaan port container yang sedang berjalan. Untuk mengubahnya, jalankan manual sekali, misalnya `PUBLISH=8000:8000 bash scripts/deploy.sh`.
+Skrip mempertahankan jaringan Docker dan pemetaan port container yang sedang berjalan. Untuk mengubahnya, jalankan manual sekali, misalnya `PUBLISH=8000:8000 bash scripts/deploy.sh`.
 
 ### Render
 

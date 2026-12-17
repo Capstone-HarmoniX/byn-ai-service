@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from app.chat_models import StockItem
 from app.dashboard import DashboardError, dashboard_source
 from app.forecast_model import DEFAULT_MODEL_DIR, read_model
-from app.llm import redact_contact
+from app.llm import LOCAL_COMPLETIONS_URL, read_llm_chain, redact_contact
 from app.main import create_app
 from app.security import MAX_BODY, TrafficGuard
 
@@ -95,6 +95,16 @@ class SecurityTests(unittest.TestCase):
             ALLOWED_UPSTREAM_HOSTS="openrouter.ai",
         )
         create_app()
+
+    def test_local_model_needs_no_allowlist_entry(self):
+        os.environ["LLM_FALLBACK_1_PROVIDER"] = "local"
+        # The address is fixed, so this cannot open another plain HTTP upstream.
+        os.environ["LLM_FALLBACK_1_BASE_URL"] = "http://example.org/v1"
+        create_app()
+        self.assertEqual(
+            [config.completions_url for config in read_llm_chain()],
+            [LOCAL_COMPLETIONS_URL],
+        )
 
     def test_rate_limit_does_not_block_liveness(self):
         os.environ["API_RPM"] = "1"
