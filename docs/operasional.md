@@ -292,7 +292,7 @@ app/
 ├── predict.py          # prediksi harian, baseline, dan prediksi mingguan
 ├── dashboard.py        # template dashboard v1
 ├── forecast_model.py   # pemuat model joblib dan fitur mingguan
-├── intent_model.py     # klasifikasi pertanyaan saat semua LLM gagal
+├── intent_model.py     # klasifikasi pertanyaan dan alurnya
 └── rag/                # chunking, embedding, ChromaDB, reranker, ingest
 knowledge/byn/          # dokumen panduan yang diindeks saat build Docker
 knowledge/demo/         # dokumen contoh untuk uji lokal

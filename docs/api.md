@@ -79,10 +79,22 @@ Dua tagihan pada contoh tersebut berjumlah Rp780.000. Berikut contoh responsnya.
 
 | Field | Nilai |
 | --- | --- |
-| `intent` | `stok`, `penjualan`, `pembayaran`, atau `lainnya` |
+| `intent` | `stok`, `penjualan`, `pembayaran`, `pemesanan`, `panduan`, atau `lainnya` |
 | `answerType` | `data` untuk jawaban dari konteks atau panduan, `no_data` jika data yang dibutuhkan tidak tersedia, atau `out_of_scope` jika di luar cakupan BYN |
 
 Layanan memvalidasi struktur respons LLM dan menyusun jawaban dari fakta yang tersedia di `context`. Jawaban ringkas yang cocok dengan fakta dapat dipertahankan. Jika LLM menolak pertanyaan kondisi umum, layanan dapat merangkum topik yang tersedia. Jawaban akhir `no_data` dan `out_of_scope` memakai kalimat tetap.
+
+### Pesanan dan panduan
+
+Sebelum LLM dipanggil, [model klasifikasi pertanyaan](../README.md#model-klasifikasi-pertanyaan) memeriksa dua alur berikut.
+
+| `intent` | `answerType` | Arti |
+| --- | --- | --- |
+| `pemesanan` | `data` | Jawaban dikutip dari panduan, lengkap dengan `Sumber: ...` |
+| `pemesanan` | `no_data` | Chatbot tidak bisa membuat atau mengecek pesanan. Pengguna diarahkan ke menu Pesanan |
+| `panduan` | `data` | Cara memakai aplikasi, arti istilah, atau aturan usaha, lengkap dengan `Sumber: ...` |
+
+Versi 1.2.0 menambah nilai `pemesanan` dan `panduan`. Backend Next.js saat ini menyimpan nilai yang belum dikenal sebagai `lainnya`, jadi jawabannya tetap tampil. Untuk menyimpan intent aslinya, tambahkan kedua nilai ke enum `chat_intent` di database, `INTENTS` di `lib/server/services/ai.ts`, dan `lib/server/openapi.ts`.
 
 ### Jawaban cadangan saat LLM gagal
 

@@ -194,27 +194,36 @@ Enam pertanyaan usaha diuji bersamaan untuk memastikan chatbot tidak menolak sem
 
 ### Model klasifikasi pertanyaan
 
-Model tambahan ini dilatih sendiri untuk mengelompokkan pertanyaan menjadi `stok`, `penjualan`, `pembayaran`, atau `lainnya` tanpa LLM. Chatbot memakainya ketika semua LLM gagal dan tidak ada kata kunci yang cocok. Contohnya, "Barang apa yang paling laku?" sekarang tetap dijawab dari data penjualan.
+Model tambahan ini dilatih sendiri dan terpisah dari model prediksi stok, karena prediksi stok hanya mengolah angka. Setiap pertanyaan diklasifikasi menjadi salah satu dari **enam intent**, lalu dikirim ke alur yang sesuai.
+
+| Intent | Contoh | Alur |
+| --- | --- | --- |
+| `panduan` | "cara isi data barang masuk" | Sistem RAG mencari panduan aplikasi atau aturan usaha |
+| `pemesanan` | "pengiriman hari apa" | Dijawab dari panduan pesanan. Jika tidak ada, pengguna diarahkan ke menu Pesanan |
+| `stok`, `penjualan`, `pembayaran` | "stok teh tarik berapa" | LLM dan data aplikasi. Jika semua LLM gagal, model ini memilih data yang dipakai |
+| `lainnya` | "hp saya rusak" | LLM menolak dengan sopan jika di luar usaha |
 
 | Model | F1 makro validasi silang | F1 makro data uji |
 | --- | ---: | ---: |
-| Aturan kata kunci (cara sebelumnya) | 0,723 | 0,521 |
-| Naive Bayes | 0,797 | 0,909 |
-| Linear SVM | **0,842** | 0,924 |
-| **Logistic Regression (dipakai)** | 0,840 | **0,937** |
+| Aturan kata kunci, hanya mengenal empat intent | 0,409 | 0,285 |
+| Naive Bayes | 0,781 | 0,826 |
+| Linear SVM | **0,839** | **0,879** |
+| **Logistic Regression (dipakai)** | 0,837 | 0,863 |
 
-Pilihan model dibuat dari validasi silang, bukan data uji. Linear SVM unggul 0,002, jauh di bawah variasi antarlipatan sebesar 0,035, tetapi tidak menghasilkan nilai keyakinan. Chatbot membutuhkan nilai itu agar hanya menjawab saat model cukup yakin, yaitu minimal 0,70.
+Linear SVM unggul tipis, 0,002 pada validasi silang. Logistic Regression tetap dipakai karena menghasilkan nilai keyakinan yang dibutuhkan untuk menentukan alur.
 
 | Kelas | Presisi | Recall | F1 | Data latih | Data uji |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| stok | 0,91 | 1,00 | 0,95 | 77 | 20 |
-| penjualan | 1,00 | 0,90 | 0,95 | 82 | 20 |
-| pembayaran | 0,87 | 1,00 | 0,93 | 76 | 20 |
-| lainnya | 1,00 | 0,85 | 0,92 | 102 | 20 |
+| stok | 0,86 | 0,95 | 0,90 | 85 | 19 |
+| penjualan | 0,90 | 0,95 | 0,92 | 94 | 19 |
+| pembayaran | 0,89 | 1,00 | 0,94 | 76 | 17 |
+| pemesanan | 0,94 | 0,85 | 0,89 | 119 | 20 |
+| panduan | 0,67 | 0,80 | 0,73 | 107 | 20 |
+| lainnya | 1,00 | 0,65 | 0,79 | 187 | 20 |
 
-**Audit dengan 45 pertanyaan baru menghasilkan F1 makro 0,913.** Versi pertama model keliru menganggap "siapa yang menang pemilu" sebagai pembayaran, sehingga data latihnya ditambah. Pertanyaan audit ditulis sebelum pelatihan ulang, jadi skor ini lebih ketat daripada tabel di atas.
+**50 pertanyaan baru untuk menguji alur menghasilkan F1 makro 0,809.** Gaya bahasanya lebih bebas, jadi skor ini lebih ketat daripada tabel di atas.
 
-Dengan batas keyakinan tersebut, model memberi topik usaha untuk 20 dari 45 pertanyaan audit dan semuanya benar. Dari 24 pertanyaan lain yang hanya mirip istilah BYN, satu masih dianggap pertanyaan usaha.
+**Alur `panduan` mengenali 34 dari 45 pertanyaan cara pakai pada data uji.** Tidak ada pertanyaan angka stok, penjualan, atau pembayaran yang salah masuk ke alur ini. Pertanyaan yang tidak dikenali tetap dijawab lewat alur LLM biasa.
 
 **Batasan:** semua pertanyaan latih dan uji dibuat tim, belum berasal dari pemilik toko. Skor pada pertanyaan asli bisa berbeda. [Data, cara melatih, dan contoh kesalahan](training/intent/README.md)
 

@@ -5,8 +5,8 @@ Run from the repository root:
     uv run python -m training.intent.train
 
 Models are compared with cross-validation on train.csv only. The test files never
-choose a model. Version 1.1.0 added training questions after an audit of 1.0.0, so
-test_audit.csv, written before that retraining, is the stricter score.
+choose a model. Version 1.2.0 added pemesanan and panduan. test_alur.csv was written
+before its final training run and scored once, so it is the stricter score.
 """
 
 import csv
@@ -38,11 +38,16 @@ from app.fallback import TOPICS
 ROOT = Path(__file__).resolve().parents[2]
 DATA = Path(__file__).resolve().parent / "data"
 OUTPUT = ROOT / "models" / "intent"
-LABELS = ["stok", "penjualan", "pembayaran", "lainnya"]
+LABELS = ["stok", "penjualan", "pembayaran", "pemesanan", "panduan", "lainnya"]
 SEED = 42
 # The chatbot acts on a prediction only when it is right this often in
 # cross-validation.
 TARGET_PRECISION = 0.95
+# Every question passes through these two routes first.
+ROUTE_PRECISION = {"pemesanan": 0.90, "panduan": 0.90}
+# panduan only adds a guide search and the LLM can still refuse, so the mistake that
+# counts is sending a question about live figures there.
+HARMLESS = {"pemesanan": set(), "panduan": {"pemesanan", "lainnya"}}
 
 
 def read_questions(name: str) -> tuple[list[str], list[str]]:
@@ -98,26 +103,64 @@ def macro_f1(truth, predicted) -> float:
     return round(float(f1_score(truth, predicted, average="macro")), 4)
 
 
-def confidence_threshold(model, texts, truth) -> float:
-    """Lowest confidence at which out-of-fold business predictions are reliable."""
-    folds = StratifiedKFold(5, shuffle=True, random_state=SEED)
-    scores = cross_val_predict(model, texts, truth, cv=folds, method="predict_proba")
-    classes = np.array(sorted(set(truth)))
-    predicted, confidence = classes[scores.argmax(axis=1)], scores.max(axis=1)
-    business = predicted != "lainnya"
+def lowest_threshold(chosen, correct, confidence, target: float) -> float:
     for threshold in np.arange(0.40, 0.96, 0.05):
-        kept = business & (confidence >= threshold)
-        if (
-            kept.any()
-            and (predicted == np.array(truth))[kept].mean() >= TARGET_PRECISION
-        ):
+        kept = chosen & (confidence >= threshold)
+        # Float noise must not turn 0.9499 into a failed 0.95.
+        if kept.any() and correct[kept].mean() >= target - 1e-9:
             return round(float(threshold), 2)
     raise ValueError("No threshold reaches the target precision")
 
 
+def confidence_thresholds(model, texts, truth) -> tuple[float, dict[str, dict]]:
+    """Lowest confidence at which out-of-fold predictions are reliable."""
+    folds = StratifiedKFold(5, shuffle=True, random_state=SEED)
+    scores = cross_val_predict(model, texts, truth, cv=folds, method="predict_proba")
+    classes = np.array(sorted(set(truth)))
+    predicted, confidence = classes[scores.argmax(axis=1)], scores.max(axis=1)
+    correct = predicted == np.array(truth)
+    # The outage fallback asks the model only when no keyword matches.
+    no_keyword = np.array(keyword_rules(texts)) == "lainnya"
+    topics = lowest_threshold(
+        np.isin(predicted, list(TOPICS)) & no_keyword,
+        correct,
+        confidence,
+        TARGET_PRECISION,
+    )
+    routes = {}
+    for name, target in ROUTE_PRECISION.items():
+        acceptable = correct | np.isin(truth, list(HARMLESS[name]))
+        threshold = lowest_threshold(predicted == name, acceptable, confidence, target)
+        kept = (predicted == name) & (confidence >= threshold)
+        routes[name] = {
+            "threshold": threshold,
+            "cvRouted": int(kept.sum()),
+            "cvCorrect": int(correct[kept].sum()),
+            "cvHarmful": int((~acceptable[kept]).sum()),
+            "cvTotal": truth.count(name),
+        }
+    return topics, routes
+
+
+def routed(model, texts, truth, routes) -> dict[str, dict[str, int]]:
+    """Questions sent down each route in a held-out file."""
+    scores = model.predict_proba(texts)
+    labels, confidence = model.classes_[scores.argmax(axis=1)], scores.max(axis=1)
+    result = {}
+    for name, route in routes.items():
+        kept = (labels == name) & (confidence >= route["threshold"])
+        result[name] = {
+            "total": truth.count(name),
+            "routed": int(kept.sum()),
+            "correct": int((kept & (np.array(truth) == name)).sum()),
+            "harmful": int((kept & ~np.isin(truth, [name, *HARMLESS[name]])).sum()),
+        }
+    return result
+
+
 def acted_on(predicted, confidence, truth, threshold) -> dict[str, int]:
     """How often the chatbot would answer from data, and how often correctly."""
-    acted = (predicted != "lainnya") & (confidence >= threshold)
+    acted = np.isin(predicted, list(TOPICS)) & (confidence >= threshold)
     correct = predicted == np.array(truth)
     return {"actedOn": int(acted.sum()), "actedOnCorrect": int(correct[acted].sum())}
 
@@ -142,11 +185,13 @@ def main() -> None:
     usable = ["Naive Bayes", "Logistic Regression"]
     winner = max(usable, key=lambda name: comparison[name]["cvMacroF1"])
     best = searches[winner].fit(texts, truth)
-    threshold = confidence_threshold(clone(best.best_estimator_), texts, truth)
+    threshold, routes = confidence_thresholds(clone(best.best_estimator_), texts, truth)
     model = best.best_estimator_
 
     test_texts, test_truth = read_questions("test.csv")
-    lookalikes, _ = read_questions("test_mirip.csv")
+    lookalikes, lookalike_truth = read_questions("test_mirip.csv")
+    route_texts, route_truth = read_questions("test_alur.csv")
+    route_labels = model.predict(route_texts)
     comparison["Aturan kata kunci"]["testMacroF1"] = macro_f1(
         test_truth, keyword_rules(test_texts)
     )
@@ -164,11 +209,12 @@ def main() -> None:
     lookalike_labels = model.classes_[lookalike_scores.argmax(axis=1)]
     metadata = {
         "modelName": "question_intent",
-        "modelVersion": "1.1.0",
+        "modelVersion": "1.2.0",
         "algorithm": winner,
         "parameters": best.best_params_,
         "labels": LABELS,
         "confidenceThreshold": threshold,
+        "routes": routes,
         "sklearnVersion": sklearn.__version__,
         "trainedAt": datetime.now(UTC).date().isoformat(),
         "trainingData": "Pertanyaan buatan tim, belum dari pengguna BYN",
@@ -190,12 +236,20 @@ def main() -> None:
             "macroF1": macro_f1(audit_truth, audit_labels),
             **acted_on(audit_labels, audit_confidence, audit_truth, threshold),
         },
+        "routing": {
+            "total": len(route_texts),
+            "macroF1": macro_f1(route_truth, route_labels),
+            "testAlur": routed(model, route_texts, route_truth, routes),
+            "test": routed(model, test_texts, test_truth, routes),
+            "audit": routed(model, audit_texts, audit_truth, routes),
+            "lookalikes": routed(model, lookalikes, lookalike_truth, routes),
+        },
         "lookalikes": {
             "total": len(lookalikes),
             "rejected": int((lookalike_labels == "lainnya").sum()),
             "actedOn": int(
                 (
-                    (lookalike_labels != "lainnya")
+                    np.isin(lookalike_labels, list(TOPICS))
                     & (lookalike_scores.max(axis=1) >= threshold)
                 ).sum()
             ),
@@ -208,10 +262,14 @@ def main() -> None:
 
     print(text)
     for question, label, guess, score in zip(
-        [*test_texts, *audit_texts],
-        [*test_truth, *audit_truth],
-        [*predicted, *audit_labels],
-        [*confidence, *audit_confidence],
+        [*test_texts, *audit_texts, *route_texts],
+        [*test_truth, *audit_truth, *route_truth],
+        [*predicted, *audit_labels, *route_labels],
+        [
+            *confidence,
+            *audit_confidence,
+            *model.predict_proba(route_texts).max(axis=1),
+        ],
         strict=True,
     ):
         if label != guess:

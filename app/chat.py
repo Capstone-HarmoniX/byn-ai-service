@@ -4,7 +4,14 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Request
 
-from .chat_models import MAX_ANSWER_LENGTH, ChatReply, ChatRequest, ChatResponse
+from .chat_models import (
+    MAX_ANSWER_LENGTH,
+    AnswerType,
+    ChatIntent,
+    ChatReply,
+    ChatRequest,
+    ChatResponse,
+)
 from .contracts import ApiResponse, ContractError, JsonRoute, check_service_key
 from .fallback import (
     condition_question,
@@ -13,15 +20,19 @@ from .fallback import (
     fallback_reply,
     verified_answer,
 )
+from .intent_model import IntentModel, Route
 from .llm import (
+    LIVE_QUANTITY_QUESTION,
     ask_llm,
     matching_documents,
     read_llm_chain,
+    search_documents,
     should_search_documents,
     topic_intent,
 )
 from .rag.chunking import RagDocument
 from .rag.reranker import covers_question
+from .rag.vectorstore import RagIndex
 
 logger = logging.getLogger(__name__)
 router = APIRouter(
@@ -30,6 +41,10 @@ router = APIRouter(
 MAX_SOURCE_LENGTH = 500
 OUT_OF_SCOPE = "Saya bisa membantu menjawab pertanyaan tentang stok, penjualan, dan pembayaran BYN."
 NO_DATA = "Maaf, data tersebut tidak tersedia di aplikasi."
+ORDER_IN_APP = (
+    "Chatbot belum bisa membuat atau mengecek pesanan. "
+    "Silakan buka menu Pesanan di aplikasi BYN."
+)
 
 
 def cite(answer: str, source: str) -> str:
@@ -77,9 +92,58 @@ def chat(payload: ChatRequest, request: Request) -> ApiResponse[ChatResponse]:
         logger.info("chat duration_ms=%.1f", (time.perf_counter() - started) * 1000)
 
 
+def response(
+    payload: ChatRequest, mode: str, intent: ChatIntent, kind: AnswerType, answer: str
+) -> ApiResponse[ChatResponse]:
+    logger.info("chat mode=%s intent=%s type=%s", mode, intent, kind)
+    return ApiResponse(
+        responseMessage="Jawaban berhasil dibuat.",
+        responseCode="00",
+        data=ChatResponse(
+            sessionId=payload.sessionId,
+            answer=answer,
+            intent=intent,
+            answerType=kind,
+            generatedAt=datetime.now(UTC),
+        ),
+    )
+
+
+def find_route(question: str, classifier: IntentModel | None) -> Route | None:
+    # Current figures always come from the app data, never from a guide.
+    if classifier is None or LIVE_QUANTITY_QUESTION.search(question):
+        return None
+    return classifier.route(question)
+
+
+def answer_order(
+    payload: ChatRequest, rag: RagIndex | None
+) -> ApiResponse[ChatResponse]:
+    """Orders are not in the chat context, so only the guides can answer."""
+    found = search_documents(payload.question, rag) if read_llm_chain() else []
+    try:
+        reply, document = ask_llm(payload, found)
+    except ContractError:
+        if not found or not covers_question(payload.question, found):
+            raise
+        reply, document = None, found[0]
+        logger.warning("LLM unavailable; answered from document")
+    if document is not None:
+        answer = cite(document.text.strip(), document.source)
+        return response(payload, "order_guide", "pemesanan", "data", answer)
+    if reply is not None and reply.answerType == "out_of_scope":
+        return response(payload, "llm", "lainnya", "out_of_scope", OUT_OF_SCOPE)
+    return response(payload, "order", "pemesanan", "no_data", ORDER_IN_APP)
+
+
 def answer_chat(payload: ChatRequest, request: Request) -> ApiResponse[ChatResponse]:
     rag = getattr(request.app.state, "rag", None)
-    found = matching_documents(payload.question, rag) if read_llm_chain() else []
+    route = find_route(payload.question, getattr(request.app.state, "intent", None))
+    if route == "pemesanan":
+        return answer_order(payload, rag)
+    # The classifier finds how-to questions that the wording rules miss.
+    find = search_documents if route == "panduan" else matching_documents
+    found = find(payload.question, rag) if read_llm_chain() else []
     # The LLM sees every passage. Without its approval, only quote one that
     # covers the subject of the question.
     guides = found if found and covers_question(payload.question, found) else []
@@ -160,15 +224,6 @@ def answer_chat(payload: ChatRequest, request: Request) -> ApiResponse[ChatRespo
         else:
             answer_type, answer = "no_data", NO_DATA
 
-    logger.info("chat mode=%s intent=%s type=%s", mode, intent, answer_type)
-    return ApiResponse(
-        responseMessage="Jawaban berhasil dibuat.",
-        responseCode="00",
-        data=ChatResponse(
-            sessionId=payload.sessionId,
-            answer=answer,
-            intent=intent,
-            answerType=answer_type,
-            generatedAt=datetime.now(UTC),
-        ),
-    )
+    if route == "panduan" and mode in {"guide", "guide_fallback"}:
+        intent = "panduan"
+    return response(payload, mode, intent, answer_type, answer)

@@ -1,7 +1,8 @@
-"""Classify a question as stok, penjualan, pembayaran, or lainnya without an LLM.
+"""Classify a question into one of six intents without an LLM.
 
-Trained by `training/intent/train.py`. The chatbot uses it when every LLM is
-unavailable and no keyword matches the question.
+Trained by `training/intent/train.py`. Every question goes through `route` first, so
+orders and how-to questions reach the guides. `business_topic` picks the data to answer
+from when every LLM is unavailable and no keyword matches.
 """
 
 import hashlib
@@ -10,24 +11,29 @@ import json
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any, Literal, get_args
 
 import joblib
 
-from .chat_models import Intent
+from .chat_models import ChatIntent, Intent
 
 logger = logging.getLogger(__name__)
 MODEL_DIR = Path(__file__).resolve().parent.parent / "models" / "intent"
 # joblib files are pickles. Update this pin only after retraining and reviewing.
-MODEL_HASH = "7a434863607be2e39bc0093fb04192a46aa401c0e949da658e6039b1a66bf239"
+MODEL_HASH = "3bf24f4052537b9d798112fbab2db6e1fbbc60eac1f00b6102d6fb1c2209442d"
+
+
+Route = Literal["pemesanan", "panduan"]
+TOPIC_INTENTS = {"stok", "penjualan", "pembayaran"}
 
 
 @dataclass(frozen=True)
 class IntentModel:
     estimator: Any
     threshold: float
+    routes: dict[Route, float]
 
-    def classify(self, question: str) -> tuple[Intent, float]:
+    def classify(self, question: str) -> tuple[ChatIntent, float]:
         scores = self.estimator.predict_proba([question])[0]
         best = scores.argmax()
         return self.estimator.classes_[best], float(scores[best])
@@ -35,9 +41,14 @@ class IntentModel:
     def business_topic(self, question: str) -> Intent | None:
         """The topic to answer from, or None when unsure or out of scope."""
         intent, confidence = self.classify(question)
-        if intent == "lainnya" or confidence < self.threshold:
+        if intent not in TOPIC_INTENTS or confidence < self.threshold:
             return None
         return intent
+
+    def route(self, question: str) -> Route | None:
+        """The guide flow to use, or None to answer from business data as usual."""
+        intent, confidence = self.classify(question)
+        return intent if confidence >= self.routes.get(intent, 2) else None
 
 
 def read_intent_model(directory: Path) -> IntentModel:
@@ -46,12 +57,15 @@ def read_intent_model(directory: Path) -> IntentModel:
         raise ValueError("Intent model checksum mismatch")
     metadata = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
     threshold = float(metadata["confidenceThreshold"])
-    if not 0 < threshold <= 1:
-        raise ValueError("confidenceThreshold must be between 0 and 1")
+    routes = {
+        name: float(metadata["routes"][name]["threshold"]) for name in get_args(Route)
+    }
+    if not all(0 < value <= 1 for value in (threshold, *routes.values())):
+        raise ValueError("Thresholds must be between 0 and 1")
     estimator = joblib.load(io.BytesIO(binary))
-    if set(estimator.classes_) != set(get_args(Intent)):
+    if set(estimator.classes_) != set(get_args(ChatIntent)):
         raise ValueError("Intent model labels differ from the chat contract")
-    return IntentModel(estimator, threshold)
+    return IntentModel(estimator, threshold, routes)
 
 
 def load_intent_model(directory: Path = MODEL_DIR) -> IntentModel | None:
