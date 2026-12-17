@@ -79,6 +79,11 @@ class SecurityTests(unittest.TestCase):
                 "LLM_FALLBACK_1_MODEL": "test",
                 "LLM_FALLBACK_1_PROVIDER": "openrouter",
             },
+            {"TELEGRAM_BOT_TOKEN": "1:test", "TELEGRAM_OWNER_CHAT_ID": "42"},
+            {
+                "TELEGRAM_BOT_TOKEN": "1:test",
+                "ALLOWED_UPSTREAM_HOSTS": "api.telegram.org",
+            },
         ]:
             with (
                 self.subTest(fields=list(changes)),

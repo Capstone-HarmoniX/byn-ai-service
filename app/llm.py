@@ -241,7 +241,13 @@ def redact_contact(text: str) -> str:
 
 
 def matching_documents(question: str, rag: RagIndex | None) -> list[RagDocument]:
-    if rag is None or not should_search_documents(question):
+    if not should_search_documents(question):
+        return []
+    return search_documents(question, rag)
+
+
+def search_documents(question: str, rag: RagIndex | None) -> list[RagDocument]:
+    if rag is None:
         return []
     started = time.perf_counter()
     documents = rag.search(redact_contact(question))

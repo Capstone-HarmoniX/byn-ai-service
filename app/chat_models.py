@@ -18,6 +18,11 @@ Name = Annotated[
 ]
 MAX_ANSWER_LENGTH = 2000
 Intent = Literal["stok", "penjualan", "pembayaran", "lainnya"]
+# What the service returns. The LLM schema keeps the four topics above, because the
+# local model in training/llm was trained on them.
+ChatIntent = Literal[
+    "stok", "penjualan", "pembayaran", "pemesanan", "keluhan", "lainnya"
+]
 AnswerType = Literal["data", "no_data", "out_of_scope"]
 
 
@@ -108,6 +113,7 @@ class ChatReply(ChatInput):
 
 
 class ChatResponse(ChatReply):
+    intent: ChatIntent
     sessionId: UUID
     generatedAt: datetime
 

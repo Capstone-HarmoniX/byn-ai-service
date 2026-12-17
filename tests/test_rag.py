@@ -346,7 +346,7 @@ class RagChatTests(unittest.TestCase):
         cases = (
             ("Bagaimana cara membaca penjualan?", "penjualan"),
             ("Kapan bon jatuh tempo?", "pembayaran"),
-            ("Bagaimana cara mencatat pesanan?", "lainnya"),
+            ("Bagaimana cara mencatat pesanan?", "pemesanan"),
         )
         for question, intent in cases:
             reply = {

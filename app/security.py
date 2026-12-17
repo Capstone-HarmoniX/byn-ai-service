@@ -10,6 +10,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from .complaints import TELEGRAM_URL, telegram_settings
 from .llm import read_llm_chain
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,8 @@ def validate_settings(mode: str) -> frozenset[UUID]:
     supabase = os.getenv("SUPABASE_URL", "").strip()
     if supabase:
         urls.append(supabase)
+    if telegram_settings():
+        urls.append(TELEGRAM_URL)
     for url in urls:
         parsed = urlsplit(url)
         if (

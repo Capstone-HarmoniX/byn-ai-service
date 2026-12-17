@@ -46,7 +46,7 @@ class IntentModelTests(unittest.TestCase):
 
     def test_test_questions_are_not_in_the_training_data(self):
         train = {text.casefold() for text, _ in read_questions("train.csv")}
-        for name in ("test.csv", "test_mirip.csv", "test_audit.csv"):
+        for name in ("test.csv", "test_mirip.csv", "test_audit.csv", "test_alur.csv"):
             held_out = {text.casefold() for text, _ in read_questions(name)}
             self.assertFalse(train & held_out)
 
@@ -56,7 +56,10 @@ class IntentModelTests(unittest.TestCase):
         self.assertTrue(self.rejected())
 
     def test_invalid_threshold_is_rejected(self):
-        (self.folder / "metadata.json").write_text('{"confidenceThreshold": 2}')
+        (self.folder / "metadata.json").write_text(
+            '{"confidenceThreshold": 2, "routes": {"pemesanan": {"threshold": 0.6},'
+            ' "keluhan": {"threshold": 0.7}}}'
+        )
         self.assertTrue(self.rejected())
 
     def test_missing_model_is_not_fatal(self):
