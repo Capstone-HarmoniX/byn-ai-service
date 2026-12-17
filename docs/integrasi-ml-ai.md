@@ -121,7 +121,8 @@ sequenceDiagram
     W->>B: POST /api/v1/chat
     B->>DB: Ambil konteks stok, bon, atau penjualan
     B->>A: POST /api/v1/chat dengan sessionId, question, context
-    opt Pertanyaan cocok dengan pola panduan dan indeks RAG aktif
+    A->>A: Klasifikasi pertanyaan
+    opt Pertanyaan panduan atau pesanan dan indeks RAG aktif
         A->>R: Cari dan urutkan potongan panduan
     end
     A->>L: Pertanyaan, konteks, dan potongan panduan yang tersedia
@@ -136,12 +137,14 @@ sequenceDiagram
     B-->>W: Hasil
 ```
 
+[Model klasifikasi pertanyaan](../README.md#model-klasifikasi-pertanyaan) mengenali pertanyaan `panduan` dan `pemesanan` sebelum LLM dipanggil. Pertanyaan pesanan yang tidak terjawab oleh panduan diarahkan ke menu Pesanan.
+
 Next.js memilih data dari kata kunci pertanyaan dan mengambil semua topik jika tak ada yang cocok. Ringkasan penjualan mencakup 30 hari kalender terakhir termasuk hari ini dan maksimal lima produk terlaris. Riwayat percakapan disimpan di Next.js. FastAPI menerima `sessionId`, `question`, dan `context` per request, lalu meneruskan pertanyaan dan konteks tanpa `sessionId` ke provider.
 
 | `answerType` | Kapan | Jawaban |
 | --- | --- | --- |
 | `data` | Ada data di konteks atau referensi panduan yang cocok | Jawaban dari konteks atau panduan. Referensi panduan mencantumkan `Sumber: ...` |
-| `no_data` | Data yang dibutuhkan tidak tersedia | “Maaf, data tersebut tidak tersedia di aplikasi.” |
+| `no_data` | Data yang dibutuhkan tidak tersedia | “Maaf, data tersebut tidak tersedia di aplikasi.” Untuk pesanan: “Chatbot belum bisa membuat atau mengecek pesanan. Silakan buka menu Pesanan di aplikasi BYN.” |
 | `out_of_scope` | Pertanyaan di luar cakupan BYN | “Saya bisa membantu menjawab pertanyaan tentang stok, penjualan, dan pembayaran BYN.” |
 
 RAG juga mencakup pertanyaan kebijakan seperti “Berapa lama tempo pembayaran bon?”. Jika provider gagal, potongan panduan teratas dapat dipakai tanpa `CHAT_FALLBACK`. Untuk pertanyaan data bisnis, fallback dari konteks memerlukan `CHAT_FALLBACK=true`. Lihat [aturan fallback](api.md#jawaban-cadangan-saat-llm-gagal) dan [panduan dokumen RAG](panduan-dokumen-rag.md).
@@ -187,6 +190,8 @@ Catat hasil di spreadsheet pengujian tim, dan simpan screenshot sebagai bukti.
 | F. Riwayat pendek | Buka dashboard dengan produk yang punya kurang dari 14 entri riwayat. | Produk itu tidak muncul di prediksi dan tercatat di `insufficientHistory`. |
 | G. LLM gagal | Di lingkungan uji, simulasikan rantai provider yang terkonfigurasi mengembalikan kode `14` atau `15`. | Dengan `CHAT_FALLBACK=true`, pertanyaan stok dan bon tetap dijawab dari data. |
 | H. Panduan RAG | Dengan `ragLoaded: true`, tanyakan “Berapa lama tempo pembayaran bon?”. | Jawaban panduan mencantumkan `Sumber: kebijakan-bisnis.md`. |
+| I. Cara isi data | Dengan `ragLoaded: true`, tanyakan “cara isi data barang masuk”. | Muncul langkah-langkah dengan `Sumber: panduan-aplikasi.md`. |
+| J. Pesanan | Ketik “saya mau pesan 5 dus teh tarik”. | Pengguna diarahkan ke menu Pesanan. |
 
 Hasil uji layanan AI sendiri ada di [uji-chatbot.md](uji-chatbot.md).
 
@@ -196,6 +201,8 @@ Hasil uji layanan AI sendiri ada di [uji-chatbot.md](uji-chatbot.md).
 | --- | --- |
 | Prediksi stok melalui FastAPI lokal | HTTP 200. Pooled Huber v1.0.0 memprediksi kebutuhan 17 dus dan menyarankan restock 15 dus untuk produk sintetis. [Contoh lengkap](../README.md#contoh-prediksi-stok-dari-awal-sampai-akhir) |
 | Prediksi dan chat melalui FastAPI di VPS | HTTP 200 lewat HTTPS pada 15 Desember 2026 dengan data contoh. Prediksi 17 dus dan saran restock 15 dus. Chat dijawab oleh Gemini. |
+| Model lokal sebagai LLM cadangan di VPS | Menjawab pertanyaan stok dengan benar dalam 13,8 detik pada 17 Desember 2026, dipanggil lewat layanan. |
+| Alur `panduan` dan `pemesanan` | Diuji di FastAPI lokal dengan model Qwen dan indeks panduan asli pada 17 Desember 2026. Belum dicatat di VPS. |
 | Prediksi melalui aplikasi BYN yang di-deploy | Belum terverifikasi. Perlu URL deployment dan akses akun demo dengan riwayat penjualan. Uji skenario E dan catat apakah backend meneruskan permintaan ke FastAPI. |
 | Chat melalui aplikasi BYN yang di-deploy | Belum terverifikasi. Gunakan sesi demo untuk menanyakan stok produk uji atau kebijakan tempo bon. Catat jawaban dan status permintaan backend ke FastAPI. |
 

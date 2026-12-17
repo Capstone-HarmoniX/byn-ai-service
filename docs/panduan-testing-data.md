@@ -7,7 +7,7 @@
 | **Bahasa dokumen** | Indonesia |
 | **Format** | CSV (UTF-8, pemisah koma, titik desimal) |
 | **Status** | Siap dipakai untuk benchmark. **Bukan** data transaksi nyata |
-| **Dokumen terkait** | [`DATA_DICTIONARY.md`](DATA_DICTIONARY.md), notebook `AE_Benchmark_Dataset.ipynb` |
+| **Dokumen terkait** | [Kamus data](kamus-data.md), notebook `AE_Benchmark_Dataset.ipynb` |
 
 ## Daftar isi
 
