@@ -1,5 +1,7 @@
 # Peramalan Permintaan Mingguan untuk BYN Jaya Perkasa Grosir
 
+> **Catatan eksperimen awal.** Model yang dipakai sekarang adalah Pooled Huber v1.0.0. [Perbandingan terbaru](../README.md#perbandingan-model-prediksi-stok) · [Paket model aktif](../models/stock_forecast/README.md)
+
 Capstone: **Pengelolaan Stok dan Manajemen Kas** untuk UMKM distributor minuman gelasan.
 Notebook utama: `_Asah__Capstone_Project.ipynb` (Google Colab).
 

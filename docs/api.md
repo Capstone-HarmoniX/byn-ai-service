@@ -35,7 +35,7 @@ Next.js memetakan kode `14` dan `15` menjadi kode aplikasi `19` dengan status HT
 | 400 | `11` | Field wajib kosong | Chat, prediksi |
 | 400 | `12` | Format tidak valid | Chat, prediksi |
 | 400 | `13` | Riwayat penjualan kurang dari 14 entri | Prediksi |
-| 401 | `16` | `X-API-Key` salah atau tidak ada | Chat, prediksi |
+| 401 | `16` | `X-API-Key` salah atau tidak ada | Chat, prediksi, dan status detail di production |
 | 415 | `12` | Content-Type bukan JSON | Chat, prediksi |
 | 429 | `15` | Kuota LLM habis | Chat |
 | 500 | `99` | Kesalahan internal | Semua |
@@ -100,9 +100,9 @@ Versi 1.2.0 menambah nilai `pemesanan` dan `panduan`. Backend Next.js saat ini m
 
 Jika rantai LLM yang terkonfigurasi berakhir dengan kode `14` atau `15`, layanan mencoba jalur berikut.
 
-1. Jika ada hasil RAG yang lolos ambang, kutip potongan teratas dan cantumkan `Sumber: ...`. Jalur ini aktif tanpa `CHAT_FALLBACK`.
+1. Jika ada hasil RAG yang lolos ambang dan semua kata pokok pertanyaan ada di dalamnya, kutip potongan teratas dan cantumkan `Sumber: ...`. Jalur ini aktif tanpa `CHAT_FALLBACK`.
 2. Jika `CHAT_FALLBACK=true` dan pertanyaan data aktual cocok dengan topik stok, penjualan, atau bon, susun jawaban dari `context`. Jika tidak ada kata kunci yang cocok, [model klasifikasi pertanyaan](../README.md#model-klasifikasi-pertanyaan) menentukan topiknya saat keyakinannya mencapai batas. Jika topik cocok tetapi datanya kosong, kembalikan `no_data`.
-3. Jika pertanyaan panduan tidak memperoleh rujukan atau kedua jalur tidak dapat menjawab, layanan meneruskan error dari rantai LLM. Konfigurasi LLM yang kosong menghasilkan HTTP 503 kode `14`.
+3. Jika pertanyaan panduan atau pesanan tidak memperoleh rujukan atau kedua jalur tidak dapat menjawab, layanan meneruskan error dari rantai LLM. Konfigurasi LLM yang kosong menghasilkan HTTP 503 kode `14`.
 
 ## Prediksi kebutuhan stok
 

@@ -1,6 +1,6 @@
 # Kamus Data: AE Benchmark Dataset
 
-Versi dokumen: 1.0.0 (sesuai versi dataset). Dokumen pendamping: [`README.md`](README.md).
+Versi dokumen: 1.0.0 (sesuai versi dataset). Dokumen pendamping: [panduan dataset](panduan-testing-data.md).
 
 ## Daftar isi
 

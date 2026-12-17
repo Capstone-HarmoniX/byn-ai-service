@@ -4,7 +4,7 @@
 
 BYN Jaya Perkasa Grosir menjual minuman per dus kepada toko Madura dan agen. Layanan FastAPI ini membantu pemilik menentukan jumlah pesanan ulang dan memeriksa stok, penjualan, serta bon dari aplikasi BYN.
 
-[Mulai cepat](#mulai-cepat) · [Model ML dan perbandingan](#machine-learning-ml-untuk-prediksi-stok) · [Chatbot Gemini](#fitur-ai-generatif) · [Contoh API](docs/api.md) · [Integrasi web](docs/integrasi-ml-ai.md) · [Deploy](docs/operasional.md#deploy)
+[Mulai cepat](#mulai-cepat) · [Model ML dan perbandingan](#machine-learning-ml-untuk-prediksi-stok) · [Chatbot Gemini](#fitur-ai-generatif) · [Contoh API](docs/api.md) · [Integrasi web](docs/integrasi-ml-ai.md) · [Deploy](docs/operasional.md#deploy) · [Bukti tiap kriteria](#cakupan-tugas-gen-ai-asah-2026)
 
 ## Cara kerja
 
@@ -15,6 +15,7 @@ BYN Jaya Perkasa Grosir menjual minuman per dus kepada toko Madura dan agen. Lay
 | Berapa dus yang perlu dipesan minggu depan? | Model memperkirakan permintaan. Layanan menambahkan stok minimum, mengurangi stok tersedia, dan membatasi saran pemesanan paling rendah nol dus. |
 | Toko mana yang masih punya bon? | Asisten menggunakan saldo dan tanggal bon dari Next.js. Backend mengganti kode toko dalam jawaban dengan nama toko. |
 | Bagaimana cara mencatat pelunasan? | Sistem RAG mencari panduan BYN di ChromaDB. Asisten mengutip bagian yang relevan dan mencantumkan sumbernya. |
+| Kapan pesanan dikirim? | Model klasifikasi mengenali pertanyaan pesanan, lalu jawabannya dikutip dari panduan pengiriman. |
 
 ## Mulai cepat
 
@@ -115,11 +116,28 @@ Semua angka berasal dari data simulasi. Akurasi pada transaksi asli BYN belum te
 
 Chatbot memakai **Gemini API** dari Google untuk memahami pertanyaan dan memilih panduan. Angka stok, penjualan, dan bon disusun ulang oleh layanan dari data aplikasi, sehingga klaim angka dari LLM tidak langsung ditampilkan.
 
+```mermaid
+flowchart LR
+    Q[Pertanyaan] --> K[Model klasifikasi<br/>enam intent]
+    K -->|panduan atau pemesanan| R[Cari panduan<br/>di ChromaDB]
+    K -->|intent lain| L
+    R --> L[Rantai LLM]
+    L -->|berhasil| V[Periksa dan susun<br/>dari data atau panduan]
+    L -->|semua gagal| F[Jawaban cadangan<br/>tanpa LLM]
+    V --> J[Jawaban]
+    F --> J
+```
+
+Diagram ini menyederhanakan satu hal: pertanyaan dengan kata khas panduan seperti "bagaimana cara" juga memicu pencarian panduan, walaupun model klasifikasi tidak yakin.
+
 | Urutan di VPS | Model | Peran |
 | ---: | --- | --- |
 | 1 | `gemini-3.5-flash-lite` | Model utama |
 | 2 | `gemini-3.1-flash-lite` | Cadangan saat model utama sibuk |
 | 3 | `nvidia/nemotron-3.5-super-vl:free` lewat OpenRouter | Cadangan saat Gemini tidak tersedia |
+| 4 | Qwen2.5 0.5B [hasil fine-tuning tim](#model-bahasa-lokal-hasil-fine-tuning), berjalan di VPS yang sama | Cadangan terakhir, tanpa layanan luar |
+
+Model lokal dipasang di VPS pada 17 Desember 2026. Lewat layanan, model ini menjawab pertanyaan stok dengan benar dalam 13,8 detik.
 
 Pada 15 Desember 2026, `gemini-3.5-flash-lite` diuji tanpa cadangan dengan 28 pertanyaan.
 
@@ -129,7 +147,7 @@ Pada 15 Desember 2026, `gemini-3.5-flash-lite` diuji tanpa cadangan dengan 28 pe
 | Mirip istilah BYN, misalnya "Apa itu bon cabe?" | 11/12 |
 | Pertanyaan usaha | 6/6 |
 
-Kedua kegagalan adalah HTTP 503 saat server Gemini sibuk, bukan jawaban yang keliru. Median waktu respons LLM 1,7 detik. [Metode dan rincian](docs/uji-chatbot.md#uji-gemini-pada-15-desember-2026)
+Kedua kegagalan adalah HTTP 503 saat server Gemini sibuk, bukan jawaban yang keliru. Median waktu respons LLM 1,7 detik. Uji ini dilakukan sebelum alur `pemesanan` dan `panduan` ditambahkan. [Metode dan rincian](docs/uji-chatbot.md#uji-gemini-pada-15-desember-2026)
 
 ## Evaluasi chatbot
 
@@ -229,7 +247,7 @@ Linear SVM unggul tipis, 0,002 pada validasi silang. Logistic Regression tetap d
 
 ### Model bahasa lokal hasil fine-tuning
 
-Tim melatih Qwen2.5 0.5B, model open-source yang cukup kecil untuk VPS. Layanan dapat memakainya sebagai **cadangan terakhir** saat LLM lain gagal. Fitur ini opsional dan harus diaktifkan di konfigurasi.
+Tim melatih Qwen2.5 0.5B, model open-source yang cukup kecil untuk VPS. Layanan dapat memakainya sebagai **cadangan terakhir** saat LLM lain gagal. Model ini sudah aktif di VPS tim. Pada pemasangan baru, aktifkan lewat konfigurasi.
 
 | Skor pada 232 pertanyaan uji | Model asli | Setelah dilatih |
 | --- | ---: | ---: |
@@ -242,7 +260,7 @@ Tim melatih Qwen2.5 0.5B, model open-source yang cukup kecil untuk VPS. Layanan 
 
 ### Prompt terstruktur dan few-shot
 
-[Prompt](app/llm.py) terdiri atas aturan, empat contoh tanya jawab, dan skema JSON. Contohnya mencakup keempat intent serta jawaban `data`, `no_data`, dan `out_of_scope` dengan gaya bahasa yang singkat dan sopan. Contoh tidak disertakan saat chatbot mengutip dokumen panduan, karena format balasannya berbeda.
+[Prompt](app/llm.py) terdiri atas aturan, empat contoh tanya jawab, dan skema JSON. Contohnya mencakup empat intent yang dipilih LLM (`stok`, `penjualan`, `pembayaran`, dan `lainnya`) serta jawaban `data`, `no_data`, dan `out_of_scope` dengan gaya bahasa yang singkat dan sopan. Contoh tidak disertakan saat chatbot mengutip dokumen panduan, karena format balasannya berbeda. Intent `pemesanan` dan `panduan` ditentukan oleh [model klasifikasi](#model-klasifikasi-pertanyaan), bukan LLM.
 
 | Konfigurasi | Di luar konteks ditolak | Pertanyaan usaha dijawab benar |
 | --- | ---: | ---: |
@@ -258,9 +276,9 @@ Few-shot belum menunjukkan peningkatan pada uji ini karena kedua konfigurasi sud
 | Menghubungkan aplikasi web | [Kontrak dan contoh JSON](docs/api.md) · [Alur Next.js dan FastAPI](docs/integrasi-ml-ai.md) |
 | Menjalankan layanan | [Konfigurasi dan provider](docs/operasional.md) · [Pengujian](docs/operasional.md#pengujian-dan-ci) · [Pemecahan masalah](docs/operasional.md#pemecahan-masalah) |
 | Memperbarui model dan panduan | [Paket model prediksi](models/stock_forecast/README.md) · [Model klasifikasi pertanyaan](training/intent/README.md) · [Model bahasa lokal](training/llm/README.md) · [Penulisan dokumen RAG](docs/panduan-dokumen-rag.md) |
+| Memeriksa data dan eksperimen | [Dataset benchmark](docs/panduan-testing-data.md) · [Kamus data](docs/kamus-data.md) · [Eksperimen awal](docs/baseline-model.md) · [Perbandingan tujuh model](docs/model-recommendation.md) · [Catatan uji chatbot](docs/uji-chatbot.md) |
 
-<details>
-<summary><strong>Cakupan tugas Gen AI Asah 2026 · D3–D9</strong></summary>
+## Cakupan tugas Gen AI Asah 2026
 
 | Kriteria Asah | Implementasi dan bukti |
 | --- | --- |
@@ -272,7 +290,26 @@ Few-shot belum menunjukkan peningkatan pada uji ini karena kedua konfigurasi sud
 | D8 · Perbandingan | [Perbandingan tujuh model prediksi](#perbandingan-model-prediksi-stok), [penyetelan hyperparameter](#penyetelan-hyperparameter), dan [perbandingan konfigurasi pencarian](#pencarian-panduan) mencantumkan metrik serta alasan pemilihan. |
 | D9 · REST API | [Kontrak integrasi Next.js dan FastAPI](docs/integrasi-ml-ai.md) mencakup endpoint, autentikasi, dan penanganan error. Uji dari backend yang sudah di-deploy masih perlu dibuktikan. |
 
-</details>
+### Fitur tambahan
+
+| Fitur | Bukti |
+| --- | --- |
+| Klasifikasi pertanyaan enam intent dengan alur berbeda | [Perbandingan model dan skor](#model-klasifikasi-pertanyaan), [kode](app/intent_model.py), [pelatihan](training/intent/README.md) |
+| LLM open-source yang dilatih dan dijalankan sendiri | [Skor sebelum dan sesudah](#model-bahasa-lokal-hasil-fine-tuning), [pelatihan dan waktu di VPS](training/llm/README.md), [skrip pemasangan](scripts/run_llm.sh) |
+| RAG dari panduan BYN | [Hasil pencarian](#pencarian-panduan), [modul RAG](docs/operasional.md#rag-untuk-dokumen-panduan) |
+| Penolakan pertanyaan di luar konteks | [10 dari 10 ditolak](#penolakan-pertanyaan-di-luar-konteks) |
+| Prompt terstruktur dan few-shot | [Perbandingan](#prompt-terstruktur-dan-few-shot), [kode](app/llm.py) |
+| Pemeriksaan keseimbangan data | [Per produk dan per bulan](#keseimbangan-data-latih) |
+| Penanganan input salah dan kegagalan LLM | [Kode error](docs/api.md#kode-respons-layanan-ai), [jawaban cadangan](docs/api.md#jawaban-cadangan-saat-llm-gagal), [tes](tests/) |
+| CI dan deploy dengan rollback | [Alur CI](.github/workflows/ci.yml), [skrip deploy](scripts/deploy.sh) |
+
+### Batasan saat ini
+
+- **Data simulasi.** Model prediksi dan data uji chatbot belum memakai transaksi atau pertanyaan asli BYN.
+- **Pemasukan dalam rupiah dan barang masuk belum bisa ditanyakan.** Aplikasi web baru mengirim stok, bon, dan penjualan dalam dus.
+- **Chatbot hanya membaca.** Pesanan dan perubahan data tetap dibuat di aplikasi.
+- **Delapan endpoint dashboard masih template** dan membalas HTTP 501. Endpoint prediksi dan chat tidak terpengaruh.
+- **Alur lengkap dari web yang sudah online belum dibuktikan.** [Status verifikasi](docs/integrasi-ml-ai.md#status-verifikasi-untuk-demo-asah)
 
 ## Sumber data dan teknologi
 

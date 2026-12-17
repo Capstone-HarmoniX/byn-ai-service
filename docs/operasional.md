@@ -8,7 +8,12 @@ Semua konfigurasi lewat environment variable. `.env` sudah ada di `.gitignore`, 
 
 | Variabel | Wajib | Fungsi |
 | --- | --- | --- |
+| `APP_ENV` | Untuk deploy | `development` (default dari source), `demo`, atau `production` (default image Docker). Lihat [konfigurasi production](#konfigurasi-production). |
+| `ENABLE_DOCS` | Tidak | `true` atau `false` untuk membuka atau menutup Swagger. Kosong berarti mengikuti `APP_ENV`. |
 | `AI_SERVICE_API_KEY` | Ya | Key antar-layanan. Backend mengirimnya di header `X-API-Key`. |
+| `AI_SERVICE_PREVIOUS_KEY` | Tidak | Key lama yang masih diterima selama rotasi. |
+| `ALLOWED_UPSTREAM_HOSTS` | Di production | Hostname LLM dan Supabase yang boleh dihubungi, dipisahkan koma. |
+| `API_RPM`, `API_CONCURRENCY` | Tidak | Batas request per menit per IP (default 60, nonaktif di development) dan request bersamaan per worker (default 16). |
 | `LLM_PROVIDER` | Tidak | `gemini` (default), `openai`, `anthropic`, `openrouter`, `openai-compatible`, atau `local`. |
 | `LLM_API_KEY` | Ya untuk chat | Key provider LLM. |
 | `LLM_MODEL` | Tergantung | Wajib selain Gemini. Opsional untuk Gemini. |
@@ -22,6 +27,7 @@ Semua konfigurasi lewat environment variable. `.env` sudah ada di `.gitignore`, 
 | `RAG_EMBEDDING_API_KEY` | Untuk RAG Gemini | Key Gemini untuk embedding. Jika kosong, memakai `GEMINI_API_KEY`, atau `LLM_API_KEY` saat provider Gemini. Tidak dipakai oleh `local`. |
 | `RAG_SCORE_THRESHOLD` | Tidak | Ambang cosine similarity 0 sampai 1. Default `0.79` untuk `local` dan `0.70` untuk Gemini. |
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Untuk dashboard v1 | Dipakai untuk memverifikasi Bearer JWT melalui Supabase Auth. |
+| `DASHBOARD_USER_IDS` | Untuk dashboard v1 | UUID pengguna Supabase yang boleh membuka dashboard, dipisahkan koma. Kosong berarti menolak semua akun di demo dan production. |
 | `MODEL_DIR` | Tidak | Folder model prediksi. Default `models/stock_forecast/`. |
 | `LOG_LEVEL` | Tidak | Default `INFO`. |
 | `PORT` | Tidak | Port uvicorn di Docker. Default 8000. |
@@ -35,6 +41,7 @@ Semua konfigurasi lewat environment variable. `.env` sudah ada di `.gitignore`, 
 | `anthropic` (Claude) | `LLM_API_KEY` dan `LLM_MODEL`, untuk model yang mendukung JSON Schema. Alamat `https://api.anthropic.com/v1` dipakai otomatis. |
 | `openrouter` | `LLM_API_KEY` dan `LLM_MODEL`. Alamat `https://openrouter.ai/api/v1` dipakai otomatis. |
 | `openai-compatible` | `LLM_API_KEY`, `LLM_MODEL`, dan `LLM_BASE_URL`, untuk provider lain. Provider dan model harus mendukung Chat Completions dengan respons JSON Schema. [Spesifikasi](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) |
+| `local` | Tanpa key, model, dan URL. Memakai container `byn-llm` di server yang sama. Lihat [Model lokal sebagai cadangan](#model-lokal-sebagai-cadangan). |
 
 ### OpenRouter dengan model gratis
 
@@ -287,19 +294,26 @@ app/
 ├── chat.py             # POST /api/v1/chat
 ├── chat_models.py      # model request dan respons chat
 ├── llm.py              # pemilihan provider, prompt, pemanggilan LLM
+├── security.py         # mode, batas request, pemeriksaan konfigurasi
 ├── gemini.py           # klien Gemini
 ├── fallback.py         # verifikasi fakta dan jawaban cadangan
 ├── predict.py          # prediksi harian, baseline, dan prediksi mingguan
 ├── dashboard.py        # template dashboard v1
+├── dashboard_models.py # kontrak data dashboard v1
 ├── forecast_model.py   # pemuat model joblib dan fitur mingguan
 ├── intent_model.py     # klasifikasi pertanyaan dan alurnya
+├── index_knowledge.py  # perintah lama untuk membuat indeks RAG
 └── rag/                # chunking, embedding, ChromaDB, reranker, ingest
 knowledge/byn/          # dokumen panduan yang diindeks saat build Docker
 knowledge/demo/         # dokumen contoh untuk uji lokal
 models/stock_forecast/  # tempat model dari tim DS (lihat README di dalamnya)
+models/intent/          # model klasifikasi pertanyaan dan skornya
+data/                   # data latih, uji, dan benchmark model prediksi
 docs/                   # panduan integrasi, dokumen RAG, dan hasil uji
 training/intent/        # data dan skrip pelatihan model klasifikasi
+training/llm/           # dataset dan notebook fine-tuning Qwen
 scripts/deploy.sh       # deploy ke VPS dengan rollback
+scripts/run_llm.sh      # menjalankan model bahasa lokal di VPS
 evaluate_chat.py        # evaluasi pencarian dan jawaban chatbot
 tests/                  # tes unittest
 Dockerfile, render.yaml # deploy
