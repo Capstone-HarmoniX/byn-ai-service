@@ -21,7 +21,7 @@ Intent = Literal["stok", "penjualan", "pembayaran", "lainnya"]
 # What the service returns. The LLM schema keeps the four topics above, because the
 # local model in training/llm was trained on them.
 ChatIntent = Literal[
-    "stok", "penjualan", "pembayaran", "pemesanan", "keluhan", "lainnya"
+    "stok", "penjualan", "pembayaran", "pemesanan", "panduan", "lainnya"
 ]
 AnswerType = Literal["data", "no_data", "out_of_scope"]
 

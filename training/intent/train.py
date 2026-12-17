@@ -5,7 +5,7 @@ Run from the repository root:
     uv run python -m training.intent.train
 
 Models are compared with cross-validation on train.csv only. The test files never
-choose a model. Version 1.2.0 added pemesanan and keluhan. test_alur.csv was written
+choose a model. Version 1.2.0 added pemesanan and panduan. test_alur.csv was written
 before its final training run and scored once, so it is the stricter score.
 """
 
@@ -38,14 +38,16 @@ from app.fallback import TOPICS
 ROOT = Path(__file__).resolve().parents[2]
 DATA = Path(__file__).resolve().parent / "data"
 OUTPUT = ROOT / "models" / "intent"
-LABELS = ["stok", "penjualan", "pembayaran", "pemesanan", "keluhan", "lainnya"]
+LABELS = ["stok", "penjualan", "pembayaran", "pemesanan", "panduan", "lainnya"]
 SEED = 42
 # The chatbot acts on a prediction only when it is right this often in
 # cross-validation.
 TARGET_PRECISION = 0.95
-# Every question passes through these two routes first. A wrong keluhan messages
-# the owner, so it needs more certainty than a wrong pemesanan.
-ROUTE_PRECISION = {"pemesanan": 0.90, "keluhan": 0.95}
+# Every question passes through these two routes first.
+ROUTE_PRECISION = {"pemesanan": 0.90, "panduan": 0.90}
+# panduan only adds a guide search and the LLM can still refuse, so the mistake that
+# counts is sending a question about live figures there.
+HARMLESS = {"pemesanan": set(), "panduan": {"pemesanan", "lainnya"}}
 
 
 def read_questions(name: str) -> tuple[list[str], list[str]]:
@@ -127,12 +129,14 @@ def confidence_thresholds(model, texts, truth) -> tuple[float, dict[str, dict]]:
     )
     routes = {}
     for name, target in ROUTE_PRECISION.items():
-        threshold = lowest_threshold(predicted == name, correct, confidence, target)
+        acceptable = correct | np.isin(truth, list(HARMLESS[name]))
+        threshold = lowest_threshold(predicted == name, acceptable, confidence, target)
         kept = (predicted == name) & (confidence >= threshold)
         routes[name] = {
             "threshold": threshold,
             "cvRouted": int(kept.sum()),
             "cvCorrect": int(correct[kept].sum()),
+            "cvHarmful": int((~acceptable[kept]).sum()),
             "cvTotal": truth.count(name),
         }
     return topics, routes
@@ -149,6 +153,7 @@ def routed(model, texts, truth, routes) -> dict[str, dict[str, int]]:
             "total": truth.count(name),
             "routed": int(kept.sum()),
             "correct": int((kept & (np.array(truth) == name)).sum()),
+            "harmful": int((kept & ~np.isin(truth, [name, *HARMLESS[name]])).sum()),
         }
     return result
 

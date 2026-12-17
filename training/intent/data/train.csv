@@ -14,10 +14,10 @@ stok,barang apa yang perlu direstock
 stok,harus restock apa minggu ini
 stok,produk yang di bawah stok minimum apa saja
 stok,stok minimum jus jeruk berapa
-stok,Apa arti stok minimum?
-stok,cara nentuin stok minimum
-stok,barang datang dicatat di mana
-stok,Kenapa stok di aplikasi beda sama di gudang?
+panduan,Apa arti stok minimum?
+panduan,cara nentuin stok minimum
+panduan,barang datang dicatat di mana
+panduan,Kenapa stok di aplikasi beda sama di gudang?
 stok,kalau kirim 10 dus teh sisa stoknya berapa
 stok,stok cukup ga buat pesanan 30 dus
 stok,air gelas cukup buat seminggu ga
@@ -48,12 +48,12 @@ stok,stoknya aman semua kan
 stok,ada barang yang perlu diisi ulang?
 stok,produk apa yang harus ditambah stoknya
 stok,stok jumat malam berapa hasil ceknya
-stok,selisih stok kenapa bisa terjadi
-stok,Bagaimana cara menambahkan produk baru?
-stok,cara ubah jumlah stok
-stok,cara baca prediksi stok di dashboard
+panduan,selisih stok kenapa bisa terjadi
+panduan,Bagaimana cara menambahkan produk baru?
+panduan,cara ubah jumlah stok
+panduan,cara baca prediksi stok di dashboard
 stok,Apa yang terjadi kalau pengiriman melebihi stok?
-stok,stok berkurang kapan setelah dikirim?
+panduan,stok berkurang kapan setelah dikirim?
 stok,minuman rasa mangga ada ga
 stok,sirup masih ada di gudang?
 stok,barang yang belum habis apa aja
@@ -98,10 +98,10 @@ penjualan,rekap penjualan bulan november
 penjualan,lima produk paling laku
 penjualan,urutan produk dari yang terlaris
 penjualan,ranking produk terlaris
-penjualan,Apa maksud periode ringkasan penjualan?
-penjualan,Cara membaca tren penjualan
-penjualan,cara lihat total penjualan
-penjualan,cara baca produk terlaris
+panduan,Apa maksud periode ringkasan penjualan?
+panduan,Cara membaca tren penjualan
+panduan,cara lihat total penjualan
+panduan,cara baca produk terlaris
 penjualan,toko mana yang paling banyak beli
 penjualan,pelanggan yang paling sering belanja
 penjualan,agen mana yang belinya paling banyak
@@ -147,8 +147,8 @@ pembayaran,TOKO-004 sudah bayar belum
 pembayaran,Bon paling lama punya siapa?
 pembayaran,bon tertua dari toko mana
 pembayaran,bon yang jatuh tempo minggu ini
-pembayaran,Kapan bon jatuh tempo?
-pembayaran,Berapa lama tempo pembayaran?
+panduan,Kapan bon jatuh tempo?
+panduan,Berapa lama tempo pembayaran?
 pembayaran,tempo bon berapa minggu
 pembayaran,siapa yang nunggak
 pembayaran,toko yang nunggak paling lama
@@ -156,16 +156,16 @@ pembayaran,tagihan siapa yang paling besar
 pembayaran,bon paling besar siapa
 pembayaran,daftar toko yang belum bayar
 pembayaran,list bon yang belum lunas
-pembayaran,Bagaimana cara mencatat pelunasan bon?
-pembayaran,cara ubah bon jadi lunas
-pembayaran,cara catat pembayaran
-pembayaran,Apa beda cash dan bon?
+panduan,Bagaimana cara mencatat pelunasan bon?
+panduan,cara ubah bon jadi lunas
+panduan,cara catat pembayaran
+panduan,Apa beda cash dan bon?
 pembayaran,bedanya bayar tunai sama bon apa
-pembayaran,Apa itu umur piutang?
-pembayaran,apa arti bon tertua
-pembayaran,bon itu apa
-pembayaran,Gimana cara cek bon yang belum lunas?
-pembayaran,cara nagih bon yang macet
+panduan,Apa itu umur piutang?
+panduan,apa arti bon tertua
+panduan,bon itu apa
+panduan,Gimana cara cek bon yang belum lunas?
+panduan,cara nagih bon yang macet
 pembayaran,harus nagih ke siapa hari ini
 pembayaran,siapa yang perlu ditagih
 pembayaran,pembayaran hari ini dari siapa aja
@@ -184,16 +184,16 @@ pembayaran,hutang toko madura brp
 pembayaran,nominal bon semua toko
 pembayaran,jumlah toko yang masih bon
 pembayaran,berapa toko yang belum bayar
-pembayaran,bayar bon bisa dicicil ga
-pembayaran,boleh bayar sebagian ga
-pembayaran,bisa bayar pakai transfer ga
+panduan,bayar bon bisa dicicil ga
+panduan,boleh bayar sebagian ga
+panduan,bisa bayar pakai transfer ga
 pembayaran,metode pembayaran apa aja
 pembayaran,pelunasan terakhir kapan
 pembayaran,pembayaran yang belum masuk
 pembayaran,rekap piutang dong
 pembayaran,rekap bon bulan ini
 pembayaran,laporan piutang
-pembayaran,kalau telat bayar bon gimana
+panduan,kalau telat bayar bon gimana
 pembayaran,kalau bon belum lunas boleh pesan lagi?
 pembayaran,kasih tau toko yang bonnya numpuk
 pembayaran,bon macet ada berapa
@@ -202,7 +202,7 @@ pembayaran,udah pada bayar belum
 pembayaran,siapa yg blm byr
 pembayaran,yg msh bon siapa aja
 pembayaran,utang paling lama siapa
-pembayaran,arti kpi total piutang
+panduan,arti kpi total piutang
 pembayaran,pelanggan yang selalu telat bayar
 lainnya,Siapa penemu lampu?
 lainnya,Ibu kota Australia apa?
@@ -415,90 +415,10 @@ pemesanan,siapa yang nyatat pesanan
 pemesanan,form pesanan isinya apa aja
 pemesanan,data apa yang diisi waktu bikin pesanan
 pemesanan,order masuk dicek di mana
-keluhan,barang yang datang rusak
-keluhan,dus teh gelas penyok semua
-keluhan,kemasannya bocor waktu sampai
-keluhan,botolnya pecah 3 pas dibuka
-keluhan,kiriman kemarin ada yang bocor
-keluhan,saya mau komplain soal kiriman
-keluhan,mau ngadu nih barangnya jelek
-keluhan,ada keluhan dari toko barokah
-keluhan,toko makmur komplain barangnya kurang
-keluhan,pelanggan marah karena barang telat
-keluhan,pesanan saya belum sampai juga
-keluhan,kok barangnya belum datang dari kemarin
-keluhan,pengiriman telat terus nih
-keluhan,kiriman telat dua hari
-keluhan,sudah seminggu pesanan ga dikirim
-keluhan,supirnya telat mulu
-keluhan,barang yang dikirim salah
-keluhan,"salah kirim, saya pesan jus apel datangnya jus jeruk"
-keluhan,yang datang bukan pesanan saya
-keluhan,jumlah dus yang diterima kurang
-keluhan,kurang 2 dus dari pesanan
-keluhan,pesan 10 dus yang datang cuma 8
-keluhan,isi dusnya ga lengkap
-keluhan,produknya sudah kadaluarsa
-keluhan,tanggal expired sudah lewat
-keluhan,minumannya basi
-keluhan,rasanya aneh kaya sudah basi
-keluhan,tehnya berjamur
-keluhan,ada kotoran di dalam botol
-keluhan,segelnya sudah terbuka
-keluhan,labelnya sobek semua
-keluhan,kardusnya basah kena hujan
-keluhan,pelayanannya lambat
-keluhan,adminnya ga sopan
-keluhan,kurirnya kasar
-keluhan,balas chatnya lama banget
-keluhan,kecewa sama pelayanannya
-keluhan,saya kecewa barangnya rusak lagi
-keluhan,"tolong ditindak, barang rusak terus"
-keluhan,minta ganti barang yang rusak
-keluhan,mau retur barang pecah
-keluhan,barang bocor bisa diganti ga
-keluhan,saya minta uang kembali barangnya cacat
-keluhan,tagihan saya salah hitung
-keluhan,kok bon saya jadi lebih besar padahal sudah bayar
-keluhan,sudah bayar tapi masih ditagih
-keluhan,saya sudah lunas kenapa masih ada bon
-keluhan,harga yang ditagih beda sama kesepakatan
-keluhan,harganya ga sesuai nota
-keluhan,notanya salah
-keluhan,toko berkah protes tagihannya dobel
-keluhan,pelanggan lapor botolnya pecah
-keluhan,agen lapor kiriman kurang
-keluhan,ada laporan kemasan penyok dari toko
-keluhan,toko sinar ngeluh barang telat
-keluhan,konsumen protes rasanya berubah
-keluhan,kualitas barangnya menurun
-keluhan,kok kualitasnya jelek sekarang
-keluhan,kirimannya berantakan
-keluhan,barang ditaruh sembarangan sampai rusak
-keluhan,tiap kirim pasti ada yang pecah
-keluhan,ini sudah ketiga kalinya salah kirim
-keluhan,tolong sampaikan ke pemilik barangnya rusak
-keluhan,bilangin ke bos kirimannya telat
-keluhan,sampaikan komplain saya ke pemilik
-keluhan,saya mau lapor masalah pengiriman
-keluhan,ada masalah sama barang yang dikirim
-keluhan,aplikasinya error terus waktu catat pesanan
-keluhan,aplikasi lemot banget pas input
-keluhan,"stok di aplikasi ga sesuai sama gudang nih, tolong dibenerin"
-keluhan,janjinya rabu tapi ga dikirim
-keluhan,ditunggu dari pagi barang ga datang
-keluhan,barangnya ketuker sama toko lain
-keluhan,sopir ga mau nurunin barang
-keluhan,dus yang datang sudah kebuka
-keluhan,gelasnya banyak yang gepeng
-keluhan,minta tolong barang cacatnya diganti
-keluhan,"kapan barang saya diganti, sudah lapor dari minggu lalu"
-keluhan,keluhan saya belum ditanggapi
-keluhan,komplain kemarin belum ada kabar
 stok,berapa dus harus dipesan ke pabrik
 stok,pesan ke supplier berapa minggu ini
 stok,stok cukup ga buat semua pesanan
-stok,cara catat barang rusak biar stoknya bener
+panduan,cara catat barang rusak biar stoknya bener
 stok,teh yang rusak sudah dikurangi dari stok belum
 stok,stok kurang dari minimum yang mana
 stok,kalau pesanan dikirim stoknya berkurang berapa
@@ -511,7 +431,7 @@ pembayaran,toko yang telat bayar siapa aja
 pembayaran,bon kurang bayar berapa
 pembayaran,pelanggan yang tagihannya macet
 pembayaran,pesanan yang belum dibayar apa aja
-pembayaran,kalau salah catat pembayaran gimana
+panduan,kalau salah catat pembayaran gimana
 lainnya,hp saya rusak
 lainnya,laptop saya error terus
 lainnya,paket shopee saya belum sampai
@@ -539,83 +459,6 @@ lainnya,kirim uang ke luar negeri gimana
 lainnya,tiket pesawat bisa dibatalin ga
 lainnya,orang tua saya sakit
 lainnya,jadwal puasa hari apa
-keluhan,teh tarik yang dikirim bocor
-keluhan,kopi susu yang datang sudah basi
-keluhan,jus apel kiriman kemarin pecah semua
-keluhan,sirup yang saya terima tumpah
-keluhan,air mineralnya bau tanah
-keluhan,jus jeruknya keruh
-keluhan,minuman sodanya sudah ga ada gasnya
-keluhan,satu dus teh gelas isinya kosong
-keluhan,dusnya penyok parah
-keluhan,dus minuman robek waktu diterima
-keluhan,kemasannya penyok
-keluhan,gelas plastiknya pecah
-keluhan,botol minumannya kotor
-keluhan,stikernya lepas
-keluhan,"tutupnya longgar, isinya tumpah"
-keluhan,tanggal kadaluarsanya sudah lewat sebulan
-keluhan,barang yang diterima sudah expired
-keluhan,barangnya cacat
-keluhan,barang yang diterima tidak sesuai pesanan
-keluhan,kiriman tidak sesuai pesanan
-keluhan,pesanannya salah semua
-keluhan,kiriman kurang satu dus
-keluhan,kiriman kurang dari yang dipesan
-keluhan,barang yang sampai cuma setengah
-keluhan,"pesanan toko barokah kurang 3 dus, mereka komplain"
-keluhan,toko maju marah kirimannya salah
-keluhan,pelanggan komplain minuman basi
-keluhan,pelanggan komplain kiriman belum datang
-keluhan,pelanggan kecewa barangnya rusak
-keluhan,toko langganan ngeluh kemasan bocor
-keluhan,ada toko yang lapor barang pecah
-keluhan,ada komplain dari pelanggan
-keluhan,ada keluhan pelanggan soal kiriman
-keluhan,saya mau menyampaikan keluhan
-keluhan,mau lapor keluhan
-keluhan,mau komplain
-keluhan,saya mau komplain pesanan saya
-keluhan,saya mau komplain barang rusak
-keluhan,tolong teruskan keluhan ini ke pemilik
-keluhan,sampaikan ke pemilik toko kami kecewa
-keluhan,pesanan saya dari minggu lalu belum dikirim
-keluhan,pesanan belum datang padahal sudah lewat jadwal
-keluhan,pesanan saya telat
-keluhan,kirimannya belum sampai juga
-keluhan,harusnya dikirim rabu tapi belum datang
-keluhan,"barang telat datang, toko saya kosong"
-keluhan,lama banget dikirimnya
-keluhan,pengirimannya lambat
-keluhan,pengiriman selalu terlambat
-keluhan,sopirnya salah alamat
-keluhan,sopirnya ga sopan
-keluhan,sopir ngantar barang asal lempar
-keluhan,karyawannya jutek
-keluhan,petugas gudangnya kasar
-keluhan,admin ga balas pesan saya
-keluhan,pelayanan byn mengecewakan
-keluhan,pelayanan buruk
-keluhan,saya tidak puas dengan pelayanannya
-keluhan,bon saya dicatat dobel
-keluhan,tagihan saya dobel
-keluhan,tagihannya kok beda dari nota
-keluhan,pembayaran saya belum dicatat padahal sudah setor
-keluhan,sudah bayar lunas tapi bon belum dihapus
-keluhan,saya ditagih padahal sudah lunas
-keluhan,"harga di nota kemahalan, ga sesuai janji"
-keluhan,diskonnya ga dimasukin ke nota
-keluhan,aplikasinya error
-keluhan,aplikasi ga bisa dibuka
-keluhan,aplikasinya sering macet
-keluhan,fitur pesanan di aplikasi error
-keluhan,data di aplikasi salah semua
-keluhan,tolong ganti barang yang bocor
-keluhan,"tolong diganti, dusnya rusak"
-keluhan,minta refund barang basi
-keluhan,barang saya mau dikembalikan karena rusak
-keluhan,kapan keluhan saya ditindaklanjuti
-keluhan,keluhan minggu lalu belum dibalas
 pemesanan,saya mau pesan 5 dus teh tarik
 pemesanan,mau pesan 10 dus jus apel
 pemesanan,pesan kopi susu 4 dus
@@ -704,14 +547,14 @@ stok,masih ada barangnya ga
 stok,masih ada banyak barang di gudang?
 stok,minuman rasa jeruk ada ga
 stok,teh tarik ada
-stok,barang baru datang dicatat di menu apa
-stok,cara catat barang datang
-stok,cara catat barang pecah di gudang
-stok,barang rusak mengurangi stok ga
-stok,stok berkurang kalau pesanan dikirim?
-stok,stok di aplikasi sama di gudang kok beda ya
+panduan,barang baru datang dicatat di menu apa
+panduan,cara catat barang datang
+panduan,cara catat barang pecah di gudang
+panduan,barang rusak mengurangi stok ga
+panduan,stok berkurang kalau pesanan dikirim?
+panduan,stok di aplikasi sama di gudang kok beda ya
 stok,kapan harus belanja ke pabrik lagi
-stok,apa yang terjadi sama stok kalau barang dikirim
+panduan,apa yang terjadi sama stok kalau barang dikirim
 penjualan,barang paling laku urutan satu
 penjualan,lima produk teratas
 penjualan,penjualan menurun ga bulan ini
@@ -723,6 +566,104 @@ pembayaran,pak budi utangnya berapa
 pembayaran,pesanan yang belum lunas
 pembayaran,toko yang belum bayar pesanan
 pembayaran,pelunasan bon terakhir dari siapa
-pembayaran,cara catat toko yang sudah bayar
+panduan,cara catat toko yang sudah bayar
 pembayaran,tagihan toko makmur berapa
 pembayaran,siapa yang bayar hari ini
+panduan,cara isi data barang masuk
+panduan,gimana cara isi data stok
+panduan,isi data produk di mana
+panduan,cara input data di aplikasi
+panduan,data barang masuk diisi lewat menu apa
+panduan,gimana cara input barang dari pabrik
+panduan,barang dari supplier diinput di mana
+panduan,cara masukin stok awal
+panduan,stok awal diisi berapa
+panduan,produk baru didaftarkan di mana
+panduan,cara nambah nama produk
+panduan,cara ganti nama produk
+panduan,cara hapus produk
+panduan,mengubah stok minimum lewat mana
+panduan,di mana ngatur batas minimum stok
+panduan,cara benerin data stok yang salah
+panduan,salah input stok cara memperbaikinya
+panduan,tanggal barang masuk bisa diubah ga
+panduan,cara isi jumlah dus
+panduan,langkah mencatat barang masuk
+panduan,langkah menambah produk baru
+panduan,panduan pakai aplikasi
+panduan,cara pakai aplikasi ini
+panduan,tolong ajarin pakai aplikasinya
+panduan,menu dashboard isinya apa
+panduan,dashboard itu buat apa
+panduan,cara baca dashboard
+panduan,bedanya dashboard stok sama keuangan
+panduan,cara pakai filter dashboard
+panduan,filter tanggal di dashboard di mana
+panduan,arti kpi total stok gudang
+panduan,maksud angka prediksi minggu depan apa
+panduan,apa arti total permintaan mingguan
+panduan,kpi perlu restock maksudnya apa
+panduan,kpi penjualan minggu ini artinya apa
+panduan,cara baca ranking produk
+panduan,cara baca perbandingan stok sama prediksi
+panduan,grafik tren bulanan cara bacanya gimana
+panduan,cara lihat pola permintaan per bulan
+panduan,cara lihat perbandingan cash dan bon
+panduan,maksud umur piutang apa
+panduan,istilah stok tercatat artinya apa
+panduan,apa beda stok fisik dan stok tercatat
+panduan,apa itu barang keluar
+panduan,barang masuk maksudnya apa
+panduan,satu dus itu artinya apa
+panduan,restock itu apa
+panduan,apa maksud periode penjualan
+panduan,produk terlaris dihitung dari mana
+panduan,total dus terjual dihitung gimana
+panduan,prediksi dihitung dari mana
+panduan,cara ngecek piutang di aplikasi
+panduan,bon lunas ditandai di menu apa
+panduan,pelunasan dicatat di mana
+panduan,kalau bon dilunasi total bonnya berubah ga
+panduan,aturan bayar bon gimana
+panduan,ketentuan pembayaran tempo
+panduan,cara menentukan kebutuhan restock
+panduan,gimana nentuin jumlah restock
+panduan,kalau stok pelanggan masih cukup harus gimana
+panduan,kalau stok toko hampir habis apa yang dilakukan
+panduan,barang masuk bikin stok nambah otomatis?
+panduan,kapan stok di aplikasi berubah
+panduan,data penjualan diambil dari mana
+panduan,cara cek data yang sudah diinput
+panduan,di mana lihat data barang masuk
+panduan,cara menambah data toko
+panduan,isi data pelanggan di mana
+stok,barang masuk terakhir berapa dus
+stok,stok awal teh tarik berapa
+stok,produk yang perlu restock hari ini
+stok,stok minimum teh gelas berapa
+stok,total stok gudang sekarang
+stok,prediksi kebutuhan minggu depan berapa
+penjualan,produk terlaris minggu ini
+penjualan,total dus terjual bulan ini
+penjualan,penjualan minggu ini berapa
+penjualan,tren penjualan bulan ini naik atau turun
+penjualan,ranking produk bulan lalu
+pembayaran,total piutang sekarang
+pembayaran,bon tertua punya toko apa
+pembayaran,umur piutang toko barokah berapa hari
+pembayaran,berapa yang cash dan berapa yang bon
+pembayaran,bon yang sudah lunas bulan ini
+lainnya,cara isi data ktp
+lainnya,cara isi formulir bpjs
+lainnya,cara input nilai raport
+lainnya,cara pakai excel
+lainnya,cara pakai canva
+lainnya,apa arti inflasi
+lainnya,apa itu blockchain
+lainnya,cara baca tarot cinta
+lainnya,cara hapus akun facebook
+lainnya,cara isi spt pajak
+lainnya,arti mimpi digigit ular
+lainnya,aturan main catur
+lainnya,cara baca not balok
+lainnya,apa beda kucing dan macan

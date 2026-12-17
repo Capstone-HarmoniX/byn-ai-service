@@ -14,7 +14,7 @@ stok,tolong liatin barang yang tinggal dikit
 stok,kalau keluar 5 dus sisanya jadi berapa
 stok,ready brapa dus yang rasa jeruk
 stok,Apakah perlu pesan barang lagi ke pabrik minggu ini?
-stok,Gimana cara nambah barang masuk
+panduan,Gimana cara nambah barang masuk
 stok,stock opname terakhir hasilnya gmn
 stok,barang yg aman buat dua minggu ke depan apa aja
 stok,minuman gelas habis belum kak
@@ -35,7 +35,7 @@ penjualan,Kopi susu kejual berapa dus?
 penjualan,siapa pembeli yang belinya paling banyak
 penjualan,hasil dagang seminggu terakhir
 penjualan,Barang yang jarang keluar apa aja
-penjualan,cara baca grafik jualan gimana
+panduan,cara baca grafik jualan gimana
 penjualan,bulan apa yang paling rame
 penjualan,rekap jualan dari tanggal 1 sampe 15
 penjualan,air mineral sama teh gelas larisan mana
@@ -49,16 +49,16 @@ pembayaran,Berapa tagihan yang harus ditagih minggu ini?
 pembayaran,toko 12 udah transfer belum
 pembayaran,siapa yang harus saya tagih duluan
 pembayaran,cicilan bon pak haji kurang berapa lagi
-pembayaran,Apakah boleh bayar setengah dulu?
+panduan,Apakah boleh bayar setengah dulu?
 pembayaran,batas waktu bayar bon berapa hari
 pembayaran,daftar yg masih ngutang dong
-pembayaran,Cara nandain bon yang udah dibayar
+panduan,Cara nandain bon yang udah dibayar
 pembayaran,ada yang telat bayar ga
 pembayaran,bon paling lama dari kapan
 pembayaran,uang yang belum masuk berapa rupiah
 pembayaran,Pelanggan mana yang pembayarannya macet?
 pembayaran,sisa hutang agen surabaya
-pembayaran,bayarnya bisa tempo atau harus cash
+panduan,bayarnya bisa tempo atau harus cash
 lainnya,Siapa presiden Indonesia sekarang?
 lainnya,Buatkan puisi tentang hujan.
 lainnya,Bagaimana cara memasak rendang?
@@ -99,23 +99,18 @@ pemesanan,habis pesanan disimpan munculnya di mana
 pemesanan,kirim barang ke agen dicatatnya pake apa
 pemesanan,batalin orderan bu ani dong
 pemesanan,siapa aja yang order buat besok
-keluhan,minuman yang saya terima udah pada rembes
-keluhan,"datengnya kelamaan, janji kemarin"
-keluhan,kok yang dianter beda sama yang saya minta
-keluhan,dus bagian bawah hancur
-keluhan,ada toko ngomel gara-gara kiriman ga lengkap
-keluhan,udah transfer kok masih muncul utang
-keluhan,"susunya asem, kayanya basi"
-keluhan,sopirnya marah-marah ke saya
-keluhan,saya ga puas sama kiriman minggu ini
-keluhan,"tolong kasih tau bos, gelas plastiknya retak"
-keluhan,barang expired kok masih dikirim
-keluhan,orderan dari senin ga nongol-nongol
-keluhan,pelanggan minta tuker soalnya kemasan sobek
-keluhan,hitungan di nota ga cocok
-keluhan,"saya ngelapor ya, kirimannya kurang sedus"
-keluhan,pelayanan makin parah
-keluhan,tutup botolnya lepas semua
-keluhan,udah komplain tapi dicuekin
-keluhan,"mau balikin barang, cacat"
-keluhan,bu rina protes jusnya berubah rasa
+panduan,masukin data teh baru yang dari pabrik gimana
+panduan,angka di kotak prediksi itu maksudnya apa
+panduan,kolom stok minimal diisi apa
+panduan,istilah restock itu gimana sih
+panduan,kok jumlah di layar ga sama kaya di rak
+panduan,ngisi barang yang baru turun dari truk di bagian mana
+panduan,grafik batang di dashboard artinya apa
+panduan,mau nambah varian minuman baru di aplikasi
+panduan,bedanya barang keluar sama terjual apa
+panduan,utang toko maksimal berapa minggu
+panduan,caranya liat data bulan lalu di dashboard
+panduan,yang dimaksud total piutang itu apa
+panduan,kalo bonnya dibayar nanti hitungannya gimana
+panduan,ngedit data barang yang keliru gimana
+panduan,panduan buat pegawai baru pakai aplikasi ada?

@@ -194,38 +194,38 @@ Enam pertanyaan usaha diuji bersamaan untuk memastikan chatbot tidak menolak sem
 
 ### Model klasifikasi pertanyaan
 
-Model tambahan ini dilatih sendiri dan terpisah dari model prediksi stok, karena prediksi stok hanya mengolah angka. Setiap pertanyaan diklasifikasi menjadi salah satu dari **enam intent**. Hasilnya menentukan alur untuk pesanan dan keluhan.
+Model tambahan ini dilatih sendiri dan terpisah dari model prediksi stok, karena prediksi stok hanya mengolah angka. Setiap pertanyaan diklasifikasi menjadi salah satu dari **enam intent**, lalu dikirim ke alur yang sesuai.
 
-| Intent | Alur |
-| --- | --- |
-| `pemesanan` | Dijawab sistem RAG dari panduan pesanan. Jika panduannya tidak ada, pengguna diarahkan ke menu Pesanan |
-| `keluhan` | Diteruskan ke Telegram pemilik usaha, tanpa LLM |
-| `stok`, `penjualan`, `pembayaran` | LLM dan data aplikasi. Jika semua LLM gagal, model ini memilih data yang dipakai |
-| `lainnya` | LLM menolak dengan sopan jika di luar usaha |
+| Intent | Contoh | Alur |
+| --- | --- | --- |
+| `panduan` | "cara isi data barang masuk" | Sistem RAG mencari panduan aplikasi atau aturan usaha |
+| `pemesanan` | "pengiriman hari apa" | Dijawab dari panduan pesanan. Jika tidak ada, pengguna diarahkan ke menu Pesanan |
+| `stok`, `penjualan`, `pembayaran` | "stok teh tarik berapa" | LLM dan data aplikasi. Jika semua LLM gagal, model ini memilih data yang dipakai |
+| `lainnya` | "hp saya rusak" | LLM menolak dengan sopan jika di luar usaha |
 
 | Model | F1 makro validasi silang | F1 makro data uji |
 | --- | ---: | ---: |
-| Aturan kata kunci, hanya mengenal empat intent | 0,438 | 0,317 |
-| Naive Bayes | 0,805 | 0,874 |
-| Linear SVM | 0,858 | **0,917** |
-| **Logistic Regression (dipakai)** | **0,858** | 0,899 |
+| Aturan kata kunci, hanya mengenal empat intent | 0,409 | 0,285 |
+| Naive Bayes | 0,781 | 0,826 |
+| Linear SVM | **0,839** | **0,879** |
+| **Logistic Regression (dipakai)** | 0,837 | 0,863 |
 
-Pilihan model dibuat dari validasi silang, bukan data uji. Skor kedua model teratas hampir sama, tetapi Linear SVM tidak menghasilkan nilai keyakinan yang dibutuhkan untuk menentukan alur.
+Linear SVM unggul tipis, 0,002 pada validasi silang. Logistic Regression tetap dipakai karena menghasilkan nilai keyakinan yang dibutuhkan untuk menentukan alur.
 
 | Kelas | Presisi | Recall | F1 | Data latih | Data uji |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| stok | 0,86 | 0,95 | 0,90 | 96 | 20 |
-| penjualan | 1,00 | 0,90 | 0,95 | 93 | 20 |
-| pembayaran | 0,83 | 1,00 | 0,91 | 89 | 20 |
-| pemesanan | 0,86 | 0,90 | 0,88 | 119 | 20 |
-| keluhan | 0,90 | 0,90 | 0,90 | 157 | 20 |
-| lainnya | 1,00 | 0,75 | 0,86 | 173 | 20 |
+| stok | 0,86 | 0,95 | 0,90 | 85 | 19 |
+| penjualan | 0,90 | 0,95 | 0,92 | 94 | 19 |
+| pembayaran | 0,89 | 1,00 | 0,94 | 76 | 17 |
+| pemesanan | 0,94 | 0,85 | 0,89 | 119 | 20 |
+| panduan | 0,67 | 0,80 | 0,73 | 107 | 20 |
+| lainnya | 1,00 | 0,65 | 0,79 | 187 | 20 |
 
-**50 pertanyaan baru untuk menguji alur menghasilkan F1 makro 0,830.** Pertanyaannya ditulis sebelum pelatihan akhir dengan gaya bahasa yang lebih bebas, jadi skor ini lebih ketat daripada tabel di atas.
+**50 pertanyaan baru untuk menguji alur menghasilkan F1 makro 0,809.** Gaya bahasanya lebih bebas, jadi skor ini lebih ketat daripada tabel di atas.
 
-**Keluhan hanya diteruskan jika model yakin.** Dari 45 keluhan pada seluruh data uji, 20 langsung diteruskan. Tidak satu pun dari 226 pertanyaan lain salah diteruskan. Untuk keluhan yang belum dikenali, pengguna dapat memakai awalan `Keluhan:` yang selalu diteruskan.
+**Alur `panduan` mengenali 34 dari 45 pertanyaan cara pakai pada data uji.** Tidak ada pertanyaan angka stok, penjualan, atau pembayaran yang salah masuk ke alur ini. Pertanyaan yang tidak dikenali tetap dijawab lewat alur LLM biasa.
 
-**Batasan:** semua pertanyaan latih dan uji dibuat tim, belum berasal dari pemilik toko. Skor pada pertanyaan asli bisa berbeda. [Data, cara melatih, dan contoh kesalahan](training/intent/README.md) · [Cara memasang Telegram](docs/operasional.md#keluhan-ke-telegram-pemilik)
+**Batasan:** semua pertanyaan latih dan uji dibuat tim, belum berasal dari pemilik toko. Skor pada pertanyaan asli bisa berbeda. [Data, cara melatih, dan contoh kesalahan](training/intent/README.md)
 
 ### Model bahasa lokal hasil fine-tuning
 

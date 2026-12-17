@@ -1,7 +1,7 @@
 """Classify a question into one of six intents without an LLM.
 
 Trained by `training/intent/train.py`. Every question goes through `route` first, so
-orders and complaints reach their own flow. `business_topic` picks the data to answer
+orders and how-to questions reach the guides. `business_topic` picks the data to answer
 from when every LLM is unavailable and no keyword matches.
 """
 
@@ -20,10 +20,10 @@ from .chat_models import ChatIntent, Intent
 logger = logging.getLogger(__name__)
 MODEL_DIR = Path(__file__).resolve().parent.parent / "models" / "intent"
 # joblib files are pickles. Update this pin only after retraining and reviewing.
-MODEL_HASH = "57a33f67a691bdd9d95dc7125d2460e9c4d713040c1d611a0f23fdb8435b8ea4"
+MODEL_HASH = "3bf24f4052537b9d798112fbab2db6e1fbbc60eac1f00b6102d6fb1c2209442d"
 
 
-Route = Literal["pemesanan", "keluhan"]
+Route = Literal["pemesanan", "panduan"]
 TOPIC_INTENTS = {"stok", "penjualan", "pembayaran"}
 
 
@@ -45,12 +45,10 @@ class IntentModel:
             return None
         return intent
 
-    def route(self, question: str) -> tuple[Route | None, bool]:
-        """The flow to use, and whether the model is sure enough to act on it."""
+    def route(self, question: str) -> Route | None:
+        """The guide flow to use, or None to answer from business data as usual."""
         intent, confidence = self.classify(question)
-        if intent not in self.routes:
-            return None, False
-        return intent, confidence >= self.routes[intent]
+        return intent if confidence >= self.routes.get(intent, 2) else None
 
 
 def read_intent_model(directory: Path) -> IntentModel:

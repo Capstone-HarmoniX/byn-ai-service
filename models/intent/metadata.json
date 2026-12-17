@@ -3,131 +3,133 @@
   "modelVersion": "1.2.0",
   "algorithm": "Logistic Regression",
   "parameters": {
-    "model__C": 10.0
+    "model__C": 30.0
   },
   "labels": [
     "stok",
     "penjualan",
     "pembayaran",
     "pemesanan",
-    "keluhan",
+    "panduan",
     "lainnya"
   ],
-  "confidenceThreshold": 0.65,
+  "confidenceThreshold": 0.75,
   "routes": {
     "pemesanan": {
-      "threshold": 0.6,
-      "cvRouted": 106,
-      "cvCorrect": 96,
+      "threshold": 0.4,
+      "cvRouted": 123,
+      "cvCorrect": 112,
+      "cvHarmful": 11,
       "cvTotal": 119
     },
-    "keluhan": {
-      "threshold": 0.75,
-      "cvRouted": 78,
-      "cvCorrect": 76,
-      "cvTotal": 157
+    "panduan": {
+      "threshold": 0.4,
+      "cvRouted": 99,
+      "cvCorrect": 80,
+      "cvHarmful": 6,
+      "cvTotal": 107
     }
   },
   "sklearnVersion": "1.9.1",
   "trainedAt": "2026-12-17",
   "trainingData": "Pertanyaan buatan tim, belum dari pengguna BYN",
   "trainingCounts": {
-    "stok": 96,
-    "penjualan": 93,
-    "pembayaran": 89,
+    "stok": 85,
+    "penjualan": 94,
+    "pembayaran": 76,
     "pemesanan": 119,
-    "keluhan": 157,
-    "lainnya": 173
+    "panduan": 107,
+    "lainnya": 187
   },
   "testCounts": {
-    "stok": 20,
-    "penjualan": 20,
-    "pembayaran": 20,
+    "stok": 19,
+    "penjualan": 19,
+    "pembayaran": 17,
     "pemesanan": 20,
-    "keluhan": 20,
+    "panduan": 20,
     "lainnya": 20
   },
   "comparison": {
     "Aturan kata kunci": {
-      "cvMacroF1": 0.4377,
-      "testMacroF1": 0.3167
+      "cvMacroF1": 0.4093,
+      "testMacroF1": 0.2852
     },
     "Naive Bayes": {
-      "cvMacroF1": 0.8049,
-      "cvStd": 0.029,
-      "testMacroF1": 0.8744
+      "cvMacroF1": 0.7809,
+      "cvStd": 0.0307,
+      "testMacroF1": 0.8255
     },
     "Linear SVM": {
-      "cvMacroF1": 0.8577,
-      "cvStd": 0.0226,
-      "testMacroF1": 0.9168
+      "cvMacroF1": 0.8389,
+      "cvStd": 0.0203,
+      "testMacroF1": 0.8788
     },
     "Logistic Regression": {
-      "cvMacroF1": 0.8581,
-      "cvStd": 0.0237,
-      "testMacroF1": 0.8994
+      "cvMacroF1": 0.8371,
+      "cvStd": 0.0247,
+      "testMacroF1": 0.8629
     }
   },
   "test": {
-    "macroF1": 0.8994,
+    "macroF1": 0.8629,
     "report": {
       "stok": {
-        "precision": 0.8636363636363636,
-        "recall": 0.95,
-        "f1-score": 0.9047619047619048,
-        "support": 20.0
+        "precision": 0.8571428571428571,
+        "recall": 0.9473684210526315,
+        "f1-score": 0.9,
+        "support": 19.0
       },
       "penjualan": {
-        "precision": 1.0,
-        "recall": 0.9,
-        "f1-score": 0.9473684210526315,
-        "support": 20.0
+        "precision": 0.9,
+        "recall": 0.9473684210526315,
+        "f1-score": 0.9230769230769231,
+        "support": 19.0
       },
       "pembayaran": {
-        "precision": 0.8333333333333334,
+        "precision": 0.8947368421052632,
         "recall": 1.0,
-        "f1-score": 0.9090909090909091,
-        "support": 20.0
+        "f1-score": 0.9444444444444444,
+        "support": 17.0
       },
       "pemesanan": {
-        "precision": 0.8571428571428571,
-        "recall": 0.9,
-        "f1-score": 0.8780487804878049,
+        "precision": 0.9444444444444444,
+        "recall": 0.85,
+        "f1-score": 0.8947368421052632,
         "support": 20.0
       },
-      "keluhan": {
-        "precision": 0.9,
-        "recall": 0.9,
-        "f1-score": 0.9,
+      "panduan": {
+        "precision": 0.6666666666666666,
+        "recall": 0.8,
+        "f1-score": 0.7272727272727273,
         "support": 20.0
       },
       "lainnya": {
         "precision": 1.0,
-        "recall": 0.75,
-        "f1-score": 0.8571428571428571,
+        "recall": 0.65,
+        "f1-score": 0.7878787878787878,
         "support": 20.0
       },
-      "accuracy": 0.9,
+      "accuracy": 0.8608695652173913,
       "macro avg": {
-        "precision": 0.9090187590187591,
-        "recall": 0.9,
-        "f1-score": 0.8994021454226845,
-        "support": 120.0
+        "precision": 0.8771651350598719,
+        "recall": 0.8657894736842106,
+        "f1-score": 0.8629016207963577,
+        "support": 115.0
       },
       "weighted avg": {
-        "precision": 0.909018759018759,
-        "recall": 0.9,
-        "f1-score": 0.8994021454226845,
-        "support": 120.0
+        "precision": 0.8766822854237042,
+        "recall": 0.8608695652173913,
+        "f1-score": 0.8599285586013274,
+        "support": 115.0
       }
     },
     "confusionMatrix": [
       [
-        19,
+        18,
+        0,
         0,
         0,
         1,
-        0,
         0
       ],
       [
@@ -135,106 +137,114 @@
         18,
         0,
         0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        17,
+        0,
+        0,
+        0
+      ],
+      [
+        2,
+        0,
+        0,
+        17,
         1,
         0
       ],
       [
         0,
+        2,
+        2,
         0,
-        20,
-        0,
-        0,
-        0
-      ],
-      [
-        1,
-        0,
-        0,
-        18,
-        1,
+        16,
         0
       ],
       [
         0,
         0,
-        1,
-        1,
-        18,
-        0
-      ],
-      [
-        1,
         0,
-        3,
         1,
-        0,
-        15
+        6,
+        13
       ]
     ],
-    "actedOn": 50,
-    "actedOnCorrect": 47
+    "actedOn": 44,
+    "actedOnCorrect": 41
   },
   "audit": {
     "total": 65,
-    "macroF1": 0.9083,
-    "actedOn": 23,
+    "macroF1": 0.8323,
+    "actedOn": 24,
     "actedOnCorrect": 21
   },
   "routing": {
     "total": 50,
-    "macroF1": 0.8299,
+    "macroF1": 0.8086,
     "testAlur": {
       "pemesanan": {
         "total": 15,
-        "routed": 8,
-        "correct": 7
+        "routed": 11,
+        "correct": 10,
+        "harmful": 1
       },
-      "keluhan": {
+      "panduan": {
         "total": 15,
-        "routed": 6,
-        "correct": 6
+        "routed": 11,
+        "correct": 11,
+        "harmful": 0
       }
     },
     "test": {
       "pemesanan": {
         "total": 20,
-        "routed": 13,
-        "correct": 12
+        "routed": 18,
+        "correct": 17,
+        "harmful": 1
       },
-      "keluhan": {
+      "panduan": {
         "total": 20,
-        "routed": 8,
-        "correct": 8
+        "routed": 22,
+        "correct": 16,
+        "harmful": 0
       }
     },
     "audit": {
       "pemesanan": {
         "total": 10,
-        "routed": 8,
-        "correct": 8
+        "routed": 9,
+        "correct": 8,
+        "harmful": 1
       },
-      "keluhan": {
+      "panduan": {
         "total": 10,
-        "routed": 6,
-        "correct": 6
+        "routed": 7,
+        "correct": 7,
+        "harmful": 0
       }
     },
     "lookalikes": {
       "pemesanan": {
         "total": 0,
         "routed": 2,
-        "correct": 0
+        "correct": 0,
+        "harmful": 2
       },
-      "keluhan": {
+      "panduan": {
         "total": 0,
-        "routed": 0,
-        "correct": 0
+        "routed": 10,
+        "correct": 0,
+        "harmful": 0
       }
     }
   },
   "lookalikes": {
     "total": 36,
-    "rejected": 32,
-    "actedOn": 1
+    "rejected": 24,
+    "actedOn": 0
   }
 }

@@ -1,5 +1,4 @@
 import logging
-import re
 import time
 from datetime import UTC, datetime
 
@@ -13,7 +12,6 @@ from .chat_models import (
     ChatRequest,
     ChatResponse,
 )
-from .complaints import forward_complaint
 from .contracts import ApiResponse, ContractError, JsonRoute, check_service_key
 from .fallback import (
     condition_question,
@@ -47,18 +45,6 @@ ORDER_IN_APP = (
     "Chatbot belum bisa membuat atau mengecek pesanan. "
     "Silakan buka menu Pesanan di aplikasi BYN."
 )
-COMPLAINT_SENT = (
-    "Keluhan Anda sudah diteruskan ke pemilik usaha. Mohon maaf atas kendalanya."
-)
-COMPLAINT_NOT_SENT = (
-    "Maaf, keluhan belum berhasil diteruskan. Silakan hubungi pemilik usaha langsung."
-)
-COMPLAINT_HINT = (
-    ' Jika ini keluhan, kirim ulang dengan awalan "Keluhan:" '
-    "agar diteruskan ke pemilik usaha."
-)
-# Lets people forward a complaint that the classifier is not sure about.
-COMPLAINT_PREFIX = re.compile(r"\s*(?:keluhan|komplain)\s*:\s*(?=\S)", re.IGNORECASE)
 
 
 def cite(answer: str, source: str) -> str:
@@ -123,17 +109,11 @@ def response(
     )
 
 
-def find_route(
-    question: str, classifier: IntentModel | None
-) -> tuple[Route | None, bool]:
-    if COMPLAINT_PREFIX.match(question):
-        return "keluhan", True
-    if classifier is None:
-        return None, False
-    route, sure = classifier.route(question)
-    if route == "pemesanan" and LIVE_QUANTITY_QUESTION.search(question):
-        return None, False
-    return route, sure
+def find_route(question: str, classifier: IntentModel | None) -> Route | None:
+    # Current figures always come from the app data, never from a guide.
+    if classifier is None or LIVE_QUANTITY_QUESTION.search(question):
+        return None
+    return classifier.route(question)
 
 
 def answer_order(
@@ -158,19 +138,12 @@ def answer_order(
 
 def answer_chat(payload: ChatRequest, request: Request) -> ApiResponse[ChatResponse]:
     rag = getattr(request.app.state, "rag", None)
-    route, sure = find_route(
-        payload.question, getattr(request.app.state, "intent", None)
-    )
-    if sure and route == "keluhan":
-        if forward_complaint(COMPLAINT_PREFIX.sub("", payload.question, count=1)):
-            return response(payload, "complaint", "keluhan", "data", COMPLAINT_SENT)
-        return response(
-            payload, "complaint_failed", "keluhan", "no_data", COMPLAINT_NOT_SENT
-        )
-    if sure and route == "pemesanan":
+    route = find_route(payload.question, getattr(request.app.state, "intent", None))
+    if route == "pemesanan":
         return answer_order(payload, rag)
-
-    found = matching_documents(payload.question, rag) if read_llm_chain() else []
+    # The classifier finds how-to questions that the wording rules miss.
+    find = search_documents if route == "panduan" else matching_documents
+    found = find(payload.question, rag) if read_llm_chain() else []
     # The LLM sees every passage. Without its approval, only quote one that
     # covers the subject of the question.
     guides = found if found and covers_question(payload.question, found) else []
@@ -251,6 +224,6 @@ def answer_chat(payload: ChatRequest, request: Request) -> ApiResponse[ChatRespo
         else:
             answer_type, answer = "no_data", NO_DATA
 
-    if route == "keluhan" and answer_type != "data":
-        answer += COMPLAINT_HINT
+    if route == "panduan" and mode in {"guide", "guide_fallback"}:
+        intent = "panduan"
     return response(payload, mode, intent, answer_type, answer)

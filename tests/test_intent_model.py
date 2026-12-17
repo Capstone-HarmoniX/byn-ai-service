@@ -58,7 +58,7 @@ class IntentModelTests(unittest.TestCase):
     def test_invalid_threshold_is_rejected(self):
         (self.folder / "metadata.json").write_text(
             '{"confidenceThreshold": 2, "routes": {"pemesanan": {"threshold": 0.6},'
-            ' "keluhan": {"threshold": 0.7}}}'
+            ' "panduan": {"threshold": 0.7}}}'
         )
         self.assertTrue(self.rejected())
 

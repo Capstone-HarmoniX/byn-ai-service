@@ -17,7 +17,6 @@ Semua konfigurasi lewat environment variable. `.env` sudah ada di `.gitignore`, 
 | `LLM_STRATEGY` | Tidak | `fallback` (default) atau `round-robin`. |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Tidak | Nama lama untuk Gemini. Hanya dipakai saat provider `gemini`. |
 | `CHAT_FALLBACK` | Tidak | `true` mengaktifkan jawaban cadangan dari konteks bisnis saat rantai LLM gagal. Default nonaktif. Cadangan dari dokumen RAG berlaku terpisah. |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OWNER_CHAT_ID` | Tidak | Tujuan keluhan. Isi keduanya atau kosongkan keduanya. Lihat [Keluhan ke Telegram pemilik](#keluhan-ke-telegram-pemilik). |
 | `RAG_INDEX_PATH` | Tidak | Folder indeks ChromaDB. Kosong berarti chat tanpa RAG. |
 | `RAG_EMBEDDING_PROVIDER` | Tidak | `gemini` (default) atau `local`. `local` memakai model Hugging Face `intfloat/multilingual-e5-small` di dalam layanan, tanpa key. Image Docker memakai `local`. |
 | `RAG_EMBEDDING_API_KEY` | Untuk RAG Gemini | Key Gemini untuk embedding. Jika kosong, memakai `GEMINI_API_KEY`, atau `LLM_API_KEY` saat provider Gemini. Tidak dipakai oleh `local`. |
@@ -103,30 +102,6 @@ Provider `local` memakai [Qwen2.5 0.5B hasil fine-tuning](../training/llm/README
 - Di VPS 2 core, jawaban membutuhkan 7 sampai 21 detik. Jika LLM sebelumnya gagal karena timeout, sisa waktu dari batas 25 detik bisa tidak cukup.
 - Model menangani satu pertanyaan pada satu waktu. Pertanyaan lain menunggu giliran.
 - Untuk mematikan, hapus `LLM_FALLBACK_2_PROVIDER`, deploy ulang, lalu hentikan container `byn-llm`.
-
-## Keluhan ke Telegram pemilik
-
-Keluhan yang dikenali chatbot dikirim sebagai pesan bot Telegram. Tanpa konfigurasi ini, chatbot memberi tahu pengguna bahwa keluhan belum terkirim.
-
-1. Di Telegram, buka `@BotFather`, kirim `/newbot`, lalu simpan token yang diberikan. Perlakukan token seperti password.
-2. Pemilik membuka bot tersebut dan mengirim `/start`.
-3. Di VPS, isi token di `.env`, lalu ambil nomor `"id"` di dalam `"chat"`. Perintah ini tidak menampilkan token.
-
-   ```bash
-   ( . <(grep '^TELEGRAM_BOT_TOKEN=' .env); curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates" )
-   ```
-
-4. Lengkapi `.env`. Tambahkan `api.telegram.org` ke daftar host yang sudah ada, jangan menghapus isinya.
-
-   ```env
-   TELEGRAM_BOT_TOKEN=<token dari BotFather>
-   TELEGRAM_OWNER_CHAT_ID=<nomor chat pemilik>
-   ALLOWED_UPSTREAM_HOSTS=<host yang sudah ada>,api.telegram.org
-   ```
-
-5. Jalankan `bash scripts/deploy.sh`, lalu kirim `Keluhan: tes dari chatbot` lewat aplikasi.
-
-Teks keluhan dikirim ke Telegram. Email dan nomor ponsel Indonesia yang dikenali disamarkan lebih dulu, sedangkan nama toko tetap terlihat. Layanan tidak menyimpan salinan keluhan.
 
 ## RAG untuk dokumen panduan
 
@@ -317,7 +292,7 @@ app/
 ├── predict.py          # prediksi harian, baseline, dan prediksi mingguan
 ├── dashboard.py        # template dashboard v1
 ├── forecast_model.py   # pemuat model joblib dan fitur mingguan
-├── intent_model.py     # klasifikasi pertanyaan saat semua LLM gagal
+├── intent_model.py     # klasifikasi pertanyaan dan alurnya
 └── rag/                # chunking, embedding, ChromaDB, reranker, ingest
 knowledge/byn/          # dokumen panduan yang diindeks saat build Docker
 knowledge/demo/         # dokumen contoh untuk uji lokal

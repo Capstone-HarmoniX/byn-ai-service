@@ -258,7 +258,7 @@ class RagChatTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200, response.text)
                 data = response.json()["data"]
                 self.assertEqual(data["answerType"], "data")
-                self.assertEqual(data["intent"], "stok")
+                self.assertEqual(data["intent"], "panduan")
                 self.assertIn("ambang peringatan", data["answer"])
                 self.assertIn("Sumber: panduan-simulasi.md", data["answer"])
                 self.assertNotIn(reply["answer"], data["answer"])
@@ -344,8 +344,8 @@ class RagChatTests(unittest.TestCase):
             RagDocument("bon.md", "Tempo pembayaran bon adalah 2 minggu."),
         ]
         cases = (
-            ("Bagaimana cara membaca penjualan?", "penjualan"),
-            ("Kapan bon jatuh tempo?", "pembayaran"),
+            ("Bagaimana cara membaca penjualan?", "panduan"),
+            ("Kapan bon jatuh tempo?", "panduan"),
             ("Bagaimana cara mencatat pesanan?", "pemesanan"),
         )
         for question, intent in cases:
