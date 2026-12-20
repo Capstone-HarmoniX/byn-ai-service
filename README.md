@@ -274,7 +274,7 @@ Tim melatih Qwen2.5 0.5B, model open-source yang cukup kecil untuk VPS. Layanan 
 | Panduan yang dipilih benar | 0,000 | **0,962** |
 | Tahu data ada atau tidak | 0,517 | **0,983** |
 
-**Batasan:** pertanyaan uji bersifat sintetis. Di VPS dengan 2 core, satu jawaban membutuhkan 7 sampai 21 detik, jadi model ini tidak dipakai sebagai LLM utama. [Cara melatih dan skor lengkap](training/llm/README.md) · [Cara memasang](docs/operasional.md#model-lokal-sebagai-cadangan)
+**Batasan:** pertanyaan uji bersifat sintetis. Di VPS dengan 2 core, satu jawaban membutuhkan 7 sampai 21 detik, jadi model ini tidak dipakai sebagai LLM utama. [Cara melatih dan skor lengkap](training/llm/README.md) · [Cara memasang](docs/operasional.md#model-lokal-sebagai-cadangan) · [Model di Hugging Face](https://huggingface.co/rizalbasri/qwen2.5-0.5b-intent-grosir-id)
 
 ### Prompt terstruktur dan few-shot
 
