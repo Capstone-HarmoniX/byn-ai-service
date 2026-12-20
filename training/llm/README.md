@@ -30,6 +30,8 @@ uv run --locked python -m training.llm.build_dataset
 
 File GGUF tidak disimpan di repo karena berukuran 531 MB. Skrip pemasangan menolak file yang hash-nya berbeda.
 
+Adapter LoRA dan GGUF Q8 tersedia di [Hugging Face](https://huggingface.co/rizalbasri/qwen2.5-0.5b-intent-grosir-id). Adapternya sama dengan yang dipakai proyek ini. GGUF di sana memiliki hash yang berbeda dari tabel di bawah, sehingga ditolak `scripts/run_llm.sh`. Skor di halaman ini belum diuji ulang dengan file tersebut.
+
 | Rincian | Nilai |
 | --- | --- |
 | File | `byn-qwen-0.5b-q8.gguf` |
